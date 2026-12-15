@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090909">
+  <meta name="description" content="NDIAYE AI — votre centre de commande intelligent.">
+  <title>NDIAYE AI — Centre de commande</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#"><span class="brand-mark">N</span><span>NDIAYE <b>AI</b><small>INTELLIGENCE STUDIO</small></span></a>
+      <div class="workspace-label">ESPACE DE TRAVAIL</div>
+      <nav class="nav">
+        <button class="nav-item active" data-view="overview"><span>◫</span> Vue d'ensemble</button>
+        <button class="nav-item" data-view="chat"><span>✳</span> Assistant IA</button>
+        <button class="nav-item" data-view="agents"><span>◇</span> Mes agents</button>
+        <button class="nav-item" data-view="missions"><span>▤</span> Missions</button>
+        <button class="nav-item" data-view="approvals"><span>✓</span> Centre d'approbation <i id="approvalCount">0</i></button>
+        <button class="nav-item" data-view="history"><span>◷</span> Historique</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="secure-card"><span class="secure-icon">⌑</span><div><b>Contrôle humain activé</b><small>Les actions sensibles attendent votre accord.</small></div></div>
+        <div class="profile"><div class="avatar">N</div><div><b>Administrateur</b><small>NDIAYE workspace</small></div><span class="online-dot"></span></div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobileMenu">☰</button>
+        <div class="crumb">NDIAYE AI <span>/</span> <b id="crumbName">Vue d'ensemble</b></div>
+        <div class="top-actions"><span class="status"><i></i> Système prêt</span><button class="icon-btn" title="Notifications">♧</button></div>
+      </header>
+      <section class="content">
+        <div class="welcome-row">
+          <div><div class="eyebrow"><span></span> VOTRE ESPACE INTELLIGENT</div><h1>Bonjour, <em>Administrateur.</em></h1><p>Pilotez vos projets, vos agents et vos opérations depuis un seul endroit.</p></div>
+          <div class="date-chip">✧ &nbsp; NDIAYE AI <span>·</span> BÊTA</div>
+        </div>
+        <section class="view active" id="view-overview">
+          <div class="stats-grid">
+            <article class="stat-card"><div class="stat-top"><span>Missions actives</span><span class="stat-icon">▤</span></div><strong id="missionStat">0</strong><small>Travaux en cours</small></article>
+            <article class="stat-card"><div class="stat-top"><span>Agents disponibles</span><span class="stat-icon">◇</span></div><strong>06</strong><small>Spécialités configurées</small></article>
+            <article class="stat-card"><div class="stat-top"><span>À approuver</span><span class="stat-icon">✓</span></div><strong id="pendingStat">0</strong><small>Votre validation requise</small></article>
+            <article class="stat-card"><div class="stat-top"><span>Actions réalisées</span><span class="stat-icon">↗</span></div><strong id="doneStat">0</strong><small>Dans cette session</small></article>
+          </div>
+          <div class="dashboard-grid">
+            <article class="panel hero-panel"><div class="panel-kicker">VOTRE ASSISTANT CENTRAL</div><div class="hero-orb"><div class="orb-core">N</div><span class="orbit orbit-one"></span><span class="orbit orbit-two"></span></div><h2>Que souhaitez-vous<br><em>accomplir aujourd'hui ?</em></h2><p>Décrivez votre objectif. NDIAYE AI vous aidera à organiser les étapes et à préparer les actions.</p><button class="gold-button" data-go="chat">Démarrer une mission <span>↗</span></button><div class="hero-foot"><span>✦ Intelligence assistée</span><span>⌑ Validation humaine</span><span>◉ Espace privé</span></div></article>
+            <article class="panel agents-panel"><div class="panel-heading"><div><h3>Vos agents spécialisés</h3><p>Une équipe, plusieurs expertises.</p></div><button class="text-button" data-go="agents">Voir tout ↗</button></div><div class="agent-list">
+              <div class="agent-row"><div class="agent-icon gold">⌘</div><div><b>Développeur</b><small>Sites web & applications</small></div><span class="agent-tag">PRÊT</span></div>
+              <div class="agent-row"><div class="agent-icon violet">◈</div><div><b>Business</b><small>Stratégie & opportunités</small></div><span class="agent-tag">PRÊT</span></div>
+              <div class="agent-row"><div class="agent-icon blue">✳</div><div><b>Marketing</b><small>Contenu & croissance</small></div><span class="agent-tag">PRÊT</span></div>
+              <div class="agent-row"><div class="agent-icon green">⌕</div><div><b>Recherche</b><small>Veille & informations</small></div><span class="agent-tag">PRÊT</span></div>
+            </div></article>
+          </div>
+          <div class="panel activity-panel"><div class="panel-heading"><div><h3>Activité récente</h3><p>Suivez les dernières opérations de votre espace.</p></div><button class="text-button" data-go="history">Historique ↗</button></div><div id="recentActivity" class="empty-state"><span>◷</span><b>Aucune activité pour le moment</b><small>Vos missions et validations apparaîtront ici.</small></div></div>
+        </section>
+        <section class="view" id="view-chat">
+          <div class="section-title"><div><div class="eyebrow">CONVERSATION INTELLIGENTE</div><h2>Assistant <em>NDIAYE AI</em></h2><p>Expliquez ce que vous voulez réaliser. Commencez par une mission simple.</p></div></div>
+          <div class="chat-layout"><div class="chat-panel panel"><div class="chat-head"><div class="assistant-avatar">N</div><div><b>NDIAYE AI</b><small><i></i> Assistant prêt</small></div><span class="secure-label">⌑ Supervisé</span></div><div class="messages" id="messages"><div class="message assistant"><div class="mini-avatar">N</div><div class="bubble"><b>Bienvenue dans NDIAYE AI.</b><p>Je suis votre assistant de travail. Décrivez votre objectif : créer un site, développer une activité, préparer une campagne ou analyser un projet.</p><small>Je vous proposerai un plan avant toute action importante.</small></div></div></div><div class="suggestions"><button>Créer un site web</button><button>Développer mon business</button><button>Préparer une stratégie marketing</button></div><form id="chatForm" class="chat-form"><textarea id="chatInput" rows="1" placeholder="Décrivez votre mission à NDIAYE AI..." required></textarea><button class="send-button" aria-label="Envoyer">↑</button></form><div class="chat-note">NDIAYE AI peut faire des erreurs. Vérifiez les informations importantes.</div></div><aside class="panel context-panel"><h3>Cadre de mission</h3><p>Votre sécurité reste prioritaire.</p><div class="rule"><span>✓</span><div><b>Plan avant action</b><small>Les étapes sont présentées avant exécution.</small></div></div><div class="rule"><span>✓</span><div><b>Votre autorisation</b><small>Publication, suppression ou dépense : accord obligatoire.</small></div></div><div class="rule"><span>✓</span><div><b>Traçabilité</b><small>Les actions seront inscrites dans l'historique.</small></div></div></aside></div>
+        </section>
+        <section class="view" id="view-agents"><div class="section-title"><div><div class="eyebrow">VOTRE ÉQUIPE IA</div><h2>Agents <em>spécialisés</em></h2><p>Choisissez une expertise pour cadrer votre prochaine mission.</p></div></div><div class="cards-grid">
+          <article class="agent-card"><div class="agent-icon gold">⌘</div><h3>Développeur</h3><p>Conception de sites web, applications, interfaces et assistance technique.</p><button data-agent="Développeur">Choisir cet agent ↗</button></article>
+          <article class="agent-card"><div class="agent-icon violet">◈</div><h3>Business</h3><p>Études de marché, modèles économiques, offres et stratégie commerciale.</p><button data-agent="Business">Choisir cet agent ↗</button></article>
+          <article class="agent-card"><div class="agent-icon blue">✳</div><h3>Marketing</h3><p>Positionnement, réseaux sociaux, contenus et campagnes publicitaires.</p><button data-agent="Marketing">Choisir cet agent ↗</button></article>
+          <article class="agent-card"><div class="agent-icon green">⌕</div><h3>Recherche</h3><p>Recherche documentaire, comparaison et synthèse d'informations.</p><button data-agent="Recherche">Choisir cet agent ↗</button></article>
+          <article class="agent-card"><div class="agent-icon rose">▥</div><h3>Analyste</h3><p>Analyse de données, tableaux de bord et aide à la décision.</p><button data-agent="Analyste">Choisir cet agent ↗</button></article>
+          <article class="agent-card"><div class="agent-icon amber">⟳</div><h3>Automatisation</h3><p>Organisation de processus et préparation de tâches répétitives.</p><button data-agent="Automatisation">Choisir cet agent ↗</button></article>
+        </div></section>
+        <section class="view" id="view-missions"><div class="section-title"><div><div class="eyebrow">ORGANISATION</div><h2>Mes <em>missions</em></h2><p>Les objectifs que vous avez confiés à NDIAYE AI.</p></div><button class="gold-button" data-go="chat">+ Nouvelle mission</button></div><div class="panel table-panel" id="missionList"><div class="empty-state"><span>▤</span><b>Aucune mission créée</b><small>Commencez une conversation pour définir votre première mission.</small></div></div></section>
+        <section class="view" id="view-approvals"><div class="section-title"><div><div class="eyebrow">VOTRE CONTRÔLE</div><h2>Centre d'<em>approbation</em></h2><p>Aucune action sensible ne doit être exécutée sans votre accord.</p></div></div><div class="panel table-panel" id="approvalList"><div class="empty-state"><span>✓</span><b>Tout est sous contrôle</b><small>Les demandes nécessitant votre validation apparaîtront ici.</small></div></div></section>
+        <section class="view" id="view-history"><div class="section-title"><div><div class="eyebrow">TRANSPARENCE</div><h2>Journal d'<em>activité</em></h2><p>Retrouvez les événements de cette session.</p></div></div><div class="panel table-panel" id="historyList"><div class="empty-state"><span>◷</span><b>Historique vide</b><small>Vos activités apparaîtront ici.</small></div></div></section>
+        <footer>© 2026 NDIAYE AI <span>Conçu pour travailler avec vous, sous votre contrôle.</span></footer>
+      </section>
+    </main>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

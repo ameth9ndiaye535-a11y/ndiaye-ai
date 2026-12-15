@@ -7,12 +7,30 @@
   <meta name="description" content="NDIAYE AI — votre centre de commande intelligent.">
   <title>NDIAYE AI — Centre de commande</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="app-shell">
+  <section class="auth-screen" id="authScreen">
+    <div class="auth-card">
+      <div class="auth-brand"><span class="brand-mark">N</span><span>NDIAYE <b>AI</b><small>INTELLIGENCE STUDIO</small></span></div>
+      <div class="eyebrow">ESPACE PRIVÉ SÉCURISÉ</div>
+      <h1 id="authTitle">Bienvenue <em>chez vous.</em></h1>
+      <p id="authDescription">Connectez-vous pour accéder à votre espace de travail intelligent.</p>
+      <form id="authForm">
+        <label for="authEmail">Adresse e-mail</label>
+        <input id="authEmail" type="email" autocomplete="email" required placeholder="vous@exemple.com">
+        <label for="authPassword">Mot de passe</label>
+        <input id="authPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="8 caractères minimum">
+        <button class="gold-button auth-submit" id="authSubmit" type="submit">Se connecter ↗</button>
+      </form>
+      <button class="auth-switch" id="authSwitch" type="button">Créer un compte</button>
+      <p class="auth-message" id="authMessage" role="status"></p>
+      <small class="auth-foot">Vos données sont protégées par authentification et règles d'accès personnelles.</small>
+    </div>
+  </section>
+  <div class="app-shell" id="appShell" hidden>
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#"><span class="brand-mark">N</span><span>NDIAYE <b>AI</b><small>INTELLIGENCE STUDIO</small></span></a>
       <div class="workspace-label">ESPACE DE TRAVAIL</div>
@@ -26,7 +44,7 @@
       </nav>
       <div class="sidebar-bottom">
         <div class="secure-card"><span class="secure-icon">⌑</span><div><b>Contrôle humain activé</b><small>Les actions sensibles attendent votre accord.</small></div></div>
-        <div class="profile"><div class="avatar">N</div><div><b>Administrateur</b><small>NDIAYE workspace</small></div><span class="online-dot"></span></div>
+        <div class="profile"><div class="avatar">N</div><div><b id="profileName">Administrateur</b><small id="profileEmail">Espace privé</small></div><button class="logout-btn" id="logoutBtn" type="button">Quitter</button></div>
       </div>
     </aside>
     <main class="main">
@@ -37,7 +55,7 @@
       </header>
       <section class="content">
         <div class="welcome-row">
-          <div><div class="eyebrow"><span></span> VOTRE ESPACE INTELLIGENT</div><h1>Bonjour, <em>Administrateur.</em></h1><p>Pilotez vos projets, vos agents et vos opérations depuis un seul endroit.</p></div>
+          <div><div class="eyebrow"><span></span> VOTRE ESPACE INTELLIGENT</div><h1>Bonjour, <em id="welcomeName">Administrateur.</em></h1><p>Pilotez vos projets, vos agents et vos opérations depuis un seul endroit.</p></div>
           <div class="date-chip">✧ &nbsp; NDIAYE AI <span>·</span> BÊTA</div>
         </div>
         <section class="view active" id="view-overview">
@@ -63,16 +81,16 @@
           <div class="chat-layout"><div class="chat-panel panel"><div class="chat-head"><div class="assistant-avatar">N</div><div><b>NDIAYE AI</b><small><i></i> Assistant prêt</small></div><span class="secure-label">⌑ Supervisé</span></div><div class="messages" id="messages"><div class="message assistant"><div class="mini-avatar">N</div><div class="bubble"><b>Bienvenue dans NDIAYE AI.</b><p>Je suis votre assistant de travail. Décrivez votre objectif : créer un site, développer une activité, préparer une campagne ou analyser un projet.</p><small>Je vous proposerai un plan avant toute action importante.</small></div></div></div><div class="suggestions"><button>Créer un site web</button><button>Développer mon business</button><button>Préparer une stratégie marketing</button></div><form id="chatForm" class="chat-form"><textarea id="chatInput" rows="1" placeholder="Décrivez votre mission à NDIAYE AI..." required></textarea><button class="send-button" aria-label="Envoyer">↑</button></form><div class="chat-note">NDIAYE AI peut faire des erreurs. Vérifiez les informations importantes.</div></div><aside class="panel context-panel"><h3>Cadre de mission</h3><p>Votre sécurité reste prioritaire.</p><div class="rule"><span>✓</span><div><b>Plan avant action</b><small>Les étapes sont présentées avant exécution.</small></div></div><div class="rule"><span>✓</span><div><b>Votre autorisation</b><small>Publication, suppression ou dépense : accord obligatoire.</small></div></div><div class="rule"><span>✓</span><div><b>Traçabilité</b><small>Les actions seront inscrites dans l'historique.</small></div></div></aside></div>
         </section>
         <section class="view" id="view-agents"><div class="section-title"><div><div class="eyebrow">VOTRE ÉQUIPE IA</div><h2>Agents <em>spécialisés</em></h2><p>Choisissez une expertise pour cadrer votre prochaine mission.</p></div></div><div class="cards-grid">
-          <article class="agent-card"><div class="agent-icon gold">⌘</div><h3>Développeur</h3><p>Conception de sites web, applications, interfaces et assistance technique.</p><button data-agent="Développeur">Choisir cet agent ↗</button></article>
-          <article class="agent-card"><div class="agent-icon violet">◈</div><h3>Business</h3><p>Études de marché, modèles économiques, offres et stratégie commerciale.</p><button data-agent="Business">Choisir cet agent ↗</button></article>
-          <article class="agent-card"><div class="agent-icon blue">✳</div><h3>Marketing</h3><p>Positionnement, réseaux sociaux, contenus et campagnes publicitaires.</p><button data-agent="Marketing">Choisir cet agent ↗</button></article>
-          <article class="agent-card"><div class="agent-icon green">⌕</div><h3>Recherche</h3><p>Recherche documentaire, comparaison et synthèse d'informations.</p><button data-agent="Recherche">Choisir cet agent ↗</button></article>
-          <article class="agent-card"><div class="agent-icon rose">▥</div><h3>Analyste</h3><p>Analyse de données, tableaux de bord et aide à la décision.</p><button data-agent="Analyste">Choisir cet agent ↗</button></article>
-          <article class="agent-card"><div class="agent-icon amber">⟳</div><h3>Automatisation</h3><p>Organisation de processus et préparation de tâches répétitives.</p><button data-agent="Automatisation">Choisir cet agent ↗</button></article>
+          <article class="agent-card"><div class="agent-icon gold">⌘</div><h3>Développeur</h3><p>Conception de sites web, applications, interfaces et assistance technique.</p><button data-agent="developer">Choisir cet agent ↗</button></article>
+          <article class="agent-card"><div class="agent-icon violet">◈</div><h3>Business</h3><p>Études de marché, modèles économiques, offres et stratégie commerciale.</p><button data-agent="business">Choisir cet agent ↗</button></article>
+          <article class="agent-card"><div class="agent-icon blue">✳</div><h3>Marketing</h3><p>Positionnement, réseaux sociaux, contenus et campagnes publicitaires.</p><button data-agent="marketing">Choisir cet agent ↗</button></article>
+          <article class="agent-card"><div class="agent-icon green">⌕</div><h3>Recherche</h3><p>Recherche documentaire, comparaison et synthèse d'informations.</p><button data-agent="research">Choisir cet agent ↗</button></article>
+          <article class="agent-card"><div class="agent-icon rose">▥</div><h3>Analyste</h3><p>Analyse de données, tableaux de bord et aide à la décision.</p><button data-agent="analyst">Choisir cet agent ↗</button></article>
+          <article class="agent-card"><div class="agent-icon amber">⟳</div><h3>Automatisation</h3><p>Organisation de processus et préparation de tâches répétitives.</p><button data-agent="general">Choisir cet agent ↗</button></article>
         </div></section>
         <section class="view" id="view-missions"><div class="section-title"><div><div class="eyebrow">ORGANISATION</div><h2>Mes <em>missions</em></h2><p>Les objectifs que vous avez confiés à NDIAYE AI.</p></div><button class="gold-button" data-go="chat">+ Nouvelle mission</button></div><div class="panel table-panel" id="missionList"><div class="empty-state"><span>▤</span><b>Aucune mission créée</b><small>Commencez une conversation pour définir votre première mission.</small></div></div></section>
         <section class="view" id="view-approvals"><div class="section-title"><div><div class="eyebrow">VOTRE CONTRÔLE</div><h2>Centre d'<em>approbation</em></h2><p>Aucune action sensible ne doit être exécutée sans votre accord.</p></div></div><div class="panel table-panel" id="approvalList"><div class="empty-state"><span>✓</span><b>Tout est sous contrôle</b><small>Les demandes nécessitant votre validation apparaîtront ici.</small></div></div></section>
-        <section class="view" id="view-history"><div class="section-title"><div><div class="eyebrow">TRANSPARENCE</div><h2>Journal d'<em>activité</em></h2><p>Retrouvez les événements de cette session.</p></div></div><div class="panel table-panel" id="historyList"><div class="empty-state"><span>◷</span><b>Historique vide</b><small>Vos activités apparaîtront ici.</small></div></div></section>
+        <section class="view" id="view-history"><div class="section-title"><div><div class="eyebrow">TRANSPARENCE</div><h2>Journal d'<em>activité</em></h2><p>Retrouvez les événements de votre espace.</p></div></div><div class="panel table-panel" id="historyList"><div class="empty-state"><span>◷</span><b>Historique vide</b><small>Vos activités apparaîtront ici.</small></div></div></section>
         <footer>© 2026 NDIAYE AI <span>Conçu pour travailler avec vous, sous votre contrôle.</span></footer>
       </section>
     </main>

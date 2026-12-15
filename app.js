@@ -9,7 +9,23 @@ const conversation=[];
 function toast(msg){const el=$("#toast");el.textContent=msg;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2600)}
 function authHeaders(extra={}){return {"apikey":SUPABASE_KEY,"Authorization":"Bearer "+(session?.access_token||SUPABASE_KEY),...extra}}
 async function authRequest(path,body){const r=await fetch(SUPABASE_URL+"/auth/v1/"+path,{method:"POST",headers:{"apikey":SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.msg||d.message||d.error_description||d.error||"Authentification impossible.");return d}
-async function db(path,options={}){const r=await fetch(SUPABASE_URL+"/rest/v1/"+path,{...options,headers:authHeaders({"Content-Type":"application/json","Prefer":options.prefer||"return=representation",...(options.headers||{})})});const body=await r.text();let data;try{data=body?JSON.parse(body):null}catch{data=body}if(!r.ok)throw new Error(data?.message||data?.hint||"Erreur de base de données.");return data}
+async function refreshSession(){
+  if(!session?.refresh_token)throw new Error("Session expirée. Reconnectez-vous.");
+  const refreshed=await authRequest("token?grant_type=refresh_token",{refresh_token:session.refresh_token});
+  session=refreshed;
+  localStorage.setItem("ndiaye_ai_session",JSON.stringify(session));
+  return session;
+}
+async function db(path,options={},retry=true){
+  const r=await fetch(SUPABASE_URL+"/rest/v1/"+path,{...options,headers:authHeaders({"Content-Type":"application/json","Prefer":options.prefer||"return=representation",...(options.headers||{})})});
+  const body=await r.text();let data;try{data=body?JSON.parse(body):null}catch{data=body}
+  if(!r.ok && retry && r.status===401 && /jwt expired|token has expired/i.test(data?.message||data?.msg||"")){
+    await refreshSession();
+    return db(path,options,false);
+  }
+  if(!r.ok)throw new Error(data?.message||data?.hint||"Erreur de base de données.");
+  return data;
+}
 function showAuth(message=""){ $("#authScreen").hidden=false;$("#appShell").hidden=true;$("#authMessage").textContent=message}
 function setAuthMode(){signupMode=!signupMode;$("#authTitle").innerHTML=signupMode?"Créer votre <em>espace.</em>":"Bienvenue <em>chez vous.</em>";$("#authDescription").textContent=signupMode?"Créez votre compte privé NDIAYE AI.":"Connectez-vous pour accéder à votre espace de travail intelligent." ;$("#authSubmit").textContent=signupMode?"Créer mon compte ↗":"Se connecter ↗";$("#authSwitch").textContent=signupMode?"J'ai déjà un compte":"Créer un compte";$("#authPassword").autocomplete=signupMode?"new-password":"current-password";$("#authMessage").textContent=""}
 $("#authSwitch").addEventListener("click",setAuthMode);

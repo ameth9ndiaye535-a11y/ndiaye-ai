@@ -179,9 +179,6 @@ def chat():
         app.logger.exception("Groq provider request failed")
         return jsonify({"error": "Impossible de joindre le moteur IA pour le moment."}), 502
 
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "10000")))
-
 # GitHub integration: authenticated, read-only foundation. Token stays on Render.
 SUPABASE_URL = "https://rrzqbhmrcbwistqykwyi.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_5z4bXXBvYPKjdairsjNiKQ_M66iJg8T"
@@ -319,65 +316,104 @@ def generate_website_proposal():
                 existing[filename] = base64.b64decode(current.json().get("content", "")).decode("utf-8", errors="replace")[:2200]
         except (requests.RequestException, ValueError):
             pass
-    system_prompt = (
-        "Tu es une équipe d'agents IA qui EXÉCUTE une mission de création ou amélioration de site web. "
-        "Produis des fichiers prêts à tester, pas un tutoriel. Réponds uniquement par JSON valide, sans Markdown, "
-        'de forme {"summary":"...","agents":[{"name":"...","work":"..."}],"files":[{"path":"index.html","content":"..."}]}. '
-        "Fournis exactement index.html, style.css et app.js, complets et cohérents. HTML/CSS/JavaScript natifs, "
-        "responsive mobile et ordinateur, accessibilité, navigation et interactions fonctionnelles. "
-        "Pas de Shopify, pas de framework payant, pas de dépendance obligatoire. "
-        "N'invente aucun téléphone, adresse, e-mail, témoignage, avis client ou prix non fourni. "
-        "Conserve les fonctionnalités utiles visibles dans les fichiers existants. "
-        "Ne touche pas aux bases de données, ne supprime aucune donnée et n'ajoute aucune clé secrète. "
-        "Le résultat sera sauvegardé sur une branche séparée, jamais fusionné automatiquement."
-    )
-    user_prompt = "DÉPÔT: " + repository + "\nMISSION: " + task + "\nCONTENU EXISTANT (contexte):\n" + json.dumps(existing, ensure_ascii=False)
+    # Générer chaque fichier dans un appel séparé évite qu'un gros JSON unique soit tronqué.
+    file_specs = {
+        "index.html": {
+            "role": "HTML",
+            "instruction": "Produis un document HTML5 complet et valide. Mets les liens vers style.css et app.js (defer). Construis toute la structure de page, les sections, navigation, contenus, formulaires et boutons nécessaires. Ne mets aucun CSS ou JavaScript inline sauf le lien script.",
+            "existing_key": "index.html"
+        },
+        "style.css": {
+            "role": "CSS",
+            "instruction": "Produis une feuille CSS complète, autonome et cohérente avec le HTML demandé : design professionnel, responsive mobile/tablette/ordinateur, états hover/focus, accessibilité, mise en page et animations légères. N'utilise aucun framework.",
+            "existing_key": "style.css"
+        },
+        "app.js": {
+            "role": "JavaScript",
+            "instruction": "Produis un JavaScript complet, sans dépendance, qui rend fonctionnels les éléments et interactions du HTML : menu mobile, formulaires avec validation, boutons, navigation et interactions pertinentes. Évite les erreurs si un élément facultatif est absent. Utilise addEventListener et vérifie les sélecteurs.",
+            "existing_key": "app.js"
+        }
+    }
+    generated_files = {}
+    summaries = []
     try:
-        response = requests.post(GROQ_CHAT_URL,
-            headers={"Authorization": "Bearer " + groq_key, "Content-Type": "application/json"},
-            json={"model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
-                  "messages":[{"role":"system","content":system_prompt},{"role":"user","content":user_prompt}],
-                  "temperature":0.2,"max_completion_tokens":4500,"response_format":{"type":"json_object"}}, timeout=100)
-        try:
-            body = response.json()
-        except ValueError:
-            body = {}
-        if response.status_code >= 400:
-            provider_error = body.get("error", {}) if isinstance(body, dict) else {}
-            provider_message = provider_error.get("message", "") if isinstance(provider_error, dict) else ""
-            app.logger.warning("Groq website generation HTTP %s: %s", response.status_code, str(provider_message)[:240])
-            if response.status_code == 429:
-                raise RuntimeError("Limite Groq atteinte (HTTP 429). Attendez le renouvellement du quota ou vérifiez la page Limits de Groq.")
-            if response.status_code in (401, 403):
-                raise RuntimeError("Groq refuse la clé API ou son accès (HTTP " + str(response.status_code) + "). Vérifiez la clé GROQ_API_KEY sur Render.")
-            raise RuntimeError("Groq a refusé la génération (HTTP " + str(response.status_code) + "). " + (str(provider_message)[:180] or "Consultez les limites et l'état du compte Groq."))
-        choices = body.get("choices", []) if isinstance(body, dict) else []
-        choice = choices[0] if choices else {}
-        message = choice.get("message", {}) if isinstance(choice, dict) else {}
-        raw = message.get("content", "") if isinstance(message, dict) else ""
-        if not isinstance(raw, str) or not raw.strip():
-            refusal = message.get("refusal", "") if isinstance(message, dict) else ""
-            finish = choice.get("finish_reason", "inconnu") if isinstance(choice, dict) else "inconnu"
-            raise ValueError("Réponse Groq vide ou refusée. " + (str(refusal)[:160] if refusal else "Fin de réponse : " + str(finish) + "."))
-        start, end = raw.find("{"), raw.rfind("}")
-        if start < 0 or end <= start:
-            raise ValueError("Groq n'a pas renvoyé le JSON demandé. Réessayez avec une mission plus courte.")
-        try:
-            generated = json.loads(raw[start:end+1])
-        except json.JSONDecodeError as parse_error:
-            finish = choice.get("finish_reason", "inconnu") if isinstance(choice, dict) else "inconnu"
-            app.logger.warning("Groq returned invalid website JSON (finish_reason=%s, chars=%s)", finish, len(raw))
-            raise ValueError("La réponse de Groq est incomplète ou mal formée (fin : " + str(finish) + "). Réduisez la mission ou réessayez.") from parse_error
-        normalized = {}
-        for item in generated.get("files", []):
-            if isinstance(item, dict) and item.get("path") in ("index.html","style.css","app.js") and isinstance(item.get("content"),str) and len(item["content"]) <= 60000:
-                normalized[item["path"]] = item["content"]
-        if set(normalized) != {"index.html","style.css","app.js"}:
-            raise ValueError("La génération est incomplète : les trois fichiers web requis n'ont pas été produits.")
-        return jsonify({"summary":str(generated.get("summary","Proposition générée."))[:1000],
-            "agents":generated.get("agents",[])[:6],
-            "files":[{"path":n,"content":normalized[n]} for n in ("index.html","style.css","app.js")],
-            "repository":repository,"base_branch":repo_info.get("default_branch","main")})
+        for filename, spec in file_specs.items():
+            previous = existing.get(spec["existing_key"], "")
+            prompt = (
+                "Mission du site : " + task.strip() + "\\n"
+                "Dépôt : " + repository + "\\n"
+                "Fichier à produire : " + filename + " (" + spec["role"] + ").\\n"
+                + spec["instruction"] + "\\n"
+                + "Respecte les autres fichiers : HTML référence style.css et app.js; CSS cible les classes et IDs HTML; JS cible les éléments HTML. "
+                + "Ne fabrique pas de coordonnées, prix, avis, témoignages ou informations absentes. "
+                + "Conserve les éléments utiles du fichier existant ci-dessous, en les améliorant si nécessaire. "
+                + "Réponds uniquement avec un objet JSON valide de la forme {\\"content\\":\\"contenu intégral du fichier\\"}. "
+                + "Pas de Markdown, pas de balises de code, pas de texte hors JSON. Le contenu doit être complet, pas un extrait."
+                + "\\nFICHIER EXISTANT (peut être vide) :\\n" + previous[:1200]
+            )
+            response = requests.post(
+                GROQ_CHAT_URL,
+                headers={"Authorization": "Bearer " + groq_key, "Content-Type": "application/json"},
+                json={
+                    "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+                    "messages": [
+                        {"role": "system", "content": "Tu es un développeur web senior. Tu livres un seul fichier de production à la fois. La sortie doit être du JSON strict."},
+                        {"role": "user", "content": prompt}
+                    ],
+                    "temperature": 0.15,
+                    "max_completion_tokens": 1500,
+                    "response_format": {"type": "json_object"}
+                },
+                timeout=100
+            )
+            try:
+                body = response.json()
+            except ValueError:
+                body = {}
+            if response.status_code >= 400:
+                provider_error = body.get("error", {}) if isinstance(body, dict) else {}
+                provider_message = provider_error.get("message", "") if isinstance(provider_error, dict) else ""
+                app.logger.warning("Groq %s generation HTTP %s: %s", filename, response.status_code, str(provider_message)[:240])
+                if response.status_code == 429:
+                    raise RuntimeError("Limite Groq atteinte pendant la création de " + filename + " (HTTP 429). Attendez le renouvellement du quota.")
+                if response.status_code in (401, 403):
+                    raise RuntimeError("Groq refuse la clé API ou son accès (HTTP " + str(response.status_code) + "). Vérifiez GROQ_API_KEY sur Render.")
+                raise RuntimeError("Groq a refusé " + filename + " (HTTP " + str(response.status_code) + "). " + (str(provider_message)[:180] or "Vérifiez les limites du compte."))
+            choices = body.get("choices", []) if isinstance(body, dict) else []
+            choice = choices[0] if choices else {}
+            message = choice.get("message", {}) if isinstance(choice, dict) else {}
+            raw = message.get("content", "") if isinstance(message, dict) else ""
+            if not isinstance(raw, str) or not raw.strip():
+                raise ValueError("Groq a renvoyé une réponse vide pour " + filename + ".")
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError as parse_error:
+                app.logger.warning("Invalid JSON for %s (finish_reason=%s, chars=%s)", filename, choice.get("finish_reason", "unknown"), len(raw))
+                raise ValueError("La réponse JSON de " + filename + " est incomplète. Relancez la mission.") from parse_error
+            content = parsed.get("content") if isinstance(parsed, dict) else None
+            if not isinstance(content, str) or len(content.strip()) < 80 or len(content) > 60000:
+                raise ValueError("Le fichier " + filename + " est vide, trop court ou trop volumineux. Aucun résultat incomplet n'a été accepté.")
+            if filename == "index.html" and ("<html" not in content.lower() or "<body" not in content.lower()):
+                raise ValueError("Le fichier index.html ne contient pas une page HTML complète.")
+            if filename == "style.css" and "{" not in content:
+                raise ValueError("Le fichier style.css ne contient pas de règles CSS valides.")
+            if filename == "app.js" and not any(token in content for token in ("addEventListener", "querySelector", "document.")):
+                raise ValueError("Le fichier app.js ne semble pas contenir de logique JavaScript fonctionnelle.")
+            generated_files[filename] = content
+            summaries.append(filename + " : généré et contrôlé")
+        if set(generated_files) != set(file_specs):
+            raise ValueError("La génération n'a pas produit les trois fichiers requis. Aucun résultat partiel n'a été transmis.")
+        return jsonify({
+            "summary": "Les trois fichiers ont été générés séparément puis contrôlés : " + "; ".join(summaries) + ".",
+            "agents": [
+                {"name": "Développeur HTML", "work": "Structure et contenu de la page générés."},
+                {"name": "Designer CSS", "work": "Style responsive généré."},
+                {"name": "Développeur JavaScript", "work": "Interactions et comportements générés."}
+            ],
+            "files": [{"path": name, "content": generated_files[name]} for name in ("index.html", "style.css", "app.js")],
+            "repository": repository,
+            "base_branch": repo_info.get("default_branch", "main")
+        })
     except (requests.RequestException, ValueError, KeyError, IndexError, TypeError, RuntimeError) as error:
         app.logger.warning("Website proposal generation failed: %s", str(error)[:300])
         return jsonify({"error":str(error) or "La génération a échoué. Réessayez."}), 502
@@ -464,3 +500,7 @@ def open_draft_pull_request():
         return jsonify({"status":"draft_pr_created","url":body.get("html_url"),"number":body.get("number")})
     except requests.RequestException:
         return jsonify({"error":"Impossible de contacter GitHub pour ouvrir la demande de revue."}), 502
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "10000")))

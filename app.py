@@ -210,18 +210,18 @@ def chat():
 
             correction_report = groq_call([
                 {"role": "system", "content": "Tu es le Correcteur principal de NDIAYE AI. Tu réunis les spécialistes après leur première production. Lis tous les rapports et l'audit qualité. Pour chaque erreur, attribue la correction à l'agent responsable, rédige la correction exacte et vérifie qu'elle ne crée pas une nouvelle contradiction. Ne réécris pas les parties déjà correctes. Si une preuve ou une donnée manque, marque-la comme à confirmer. Rends un rapport de corrections court, précis et exploitable."},
-                {"role": "user", "content": "MISSION : " + task[:850] + "\\n\\nRAPPORTS :\\n" +
-                    "\\n\\n".join("AGENT " + r["agent"] + " :\\n" + r["report"][:650] for r in reports) +
-                    "\\n\\nAUDIT QUALITÉ :\\n" + qa_report}
+                {"role": "user", "content": "MISSION : " + task[:850] + "\n\nRAPPORTS :\n" +
+                    "\n\n".join("AGENT " + r["agent"] + " :\n" + r["report"][:650] for r in reports) +
+                    "\n\nAUDIT QUALITÉ :\n" + qa_report}
             ], 650)
 
             synthesis_prompt = (
-                "MISSION : " + task[:1000] + "\\n\\n"
-                "TRAVAUX DES AGENTS :\\n"
-                + "\\n\\n".join("AGENT " + r["agent"] + " :\\n" + r["report"] for r in reports)
-                + "\\n\\nAUDIT DU CONTRÔLEUR QUALITÉ :\\n" + qa_report
-                + "\\n\\nRAPPORT DE CORRECTION COLLECTIVE :\\n" + correction_report
-                + "\\n\\nTu es le Directeur des opérations IA (COO). Applique les corrections validées par la cellule de correction dans le livrable final, arbitre les contradictions et bloque toute livraison qui conserve un défaut bloquant non résolu. "
+                "MISSION : " + task[:1000] + "\n\n"
+                "TRAVAUX DES AGENTS :\n"
+                + "\n\n".join("AGENT " + r["agent"] + " :\n" + r["report"] for r in reports)
+                + "\n\nAUDIT DU CONTRÔLEUR QUALITÉ :\n" + qa_report
+                + "\n\nRAPPORT DE CORRECTION COLLECTIVE :\n" + correction_report
+                + "\n\nTu es le Directeur des opérations IA (COO). Applique les corrections validées par la cellule de correction dans le livrable final, arbitre les contradictions et bloque toute livraison qui conserve un défaut bloquant non résolu. "
                 "Corrige les erreurs évidentes. Si un agent s'est trompé, dis-le clairement et indique la correction à lui demander. "
                 "Réponds en français très simple, avec des phrases courtes. Pas de jargon ni de long rapport. "
                 "PRIORITÉ ABSOLUE : remets le livrable demandé dans cette réponse dès qu'il peut être produit sous forme de texte, tableau, CSV, formule, code, modèle ou procédure. Ne donne pas uniquement un plan. "

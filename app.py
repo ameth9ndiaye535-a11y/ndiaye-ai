@@ -230,7 +230,7 @@ def chat():
                 {"role": "system", "content": "Tu es le Directeur des opérations IA de NDIAYE AI. Tu pilotes l'équipe, appliques les corrections de l'audit, livres un résultat concret et assumes le contrôle final."},
                 {"role": "user", "content": synthesis_prompt},
             ], 1300)
-            return jsonify({"reply": answer, "orchestration": {"mode": "coo-supervised" if agent == "operations_director" else ("director-supervised" if agent == "director" else "multi-agent"), "agents": [r["agent"] for r in reports], "supervisor": "Directeur IA", "stages": len(reports) + 1}})
+            return jsonify({"reply": answer, "orchestration": {"mode": "coo-supervised" if agent == "operations_director" else ("director-supervised" if agent == "director" else "multi-agent"), "agents": [r["agent"] for r in reports], "supervisor": "Directeur des opérations IA (COO)" if agent == "operations_director" else "Directeur IA", "quality_control": "Contrôleur qualité - audit effectué", "peer_review": True, "stages": len(reports) + 2}})
         
         answer = groq_call(safe_messages, 1024)
         return jsonify({"reply": answer, "orchestration": {"mode": "single-agent", "agents": [agent], "stages": 1}})

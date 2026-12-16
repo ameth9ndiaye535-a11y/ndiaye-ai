@@ -3,7 +3,7 @@ const SUPABASE_KEY="sb_publishable_5z4bXXBvYPKjdairsjNiKQ_M66iJg8T";
 const API_BASE="https://ndiaye-ai-api.onrender.com";
 const state={missions:[],approvals:[],history:[],done:0,selectedAgent:"general",conversationId:null,profile:null};
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const names={overview:"Vue d'ensemble",chat:"Assistant IA",agents:"Mes agents",missions:"Missions",approvals:"Centre d'approbation",history:"Historique",github:"Espace GitHub"};
+const names={overview:"Vue d'ensemble",chat:"Assistant IA",agents:"Mes agents",missions:"Missions",approvals:"Centre d'approbation",history:"Historique",github:"Espace GitHub",lab:"Laboratoire de tests"};
 let session=null,signupMode=false;
 const conversation=[];
 function toast(msg){const el=$("#toast");el.textContent=msg;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2600)}
@@ -45,6 +45,24 @@ function render(){const pending=state.approvals.filter(x=>x.status==="pending").
 let githubLoaded=false;
 
 let agentProposal=null;
+$("#labRunBtn").addEventListener("click",async()=>{
+ const agent=$("#labAgent").value,btn=$("#labRunBtn");
+ btn.disabled=true;btn.textContent="Épreuve en cours…";$("#labStatus").textContent="L'agent répond puis sa réponse est évaluée.";
+ $("#labResult").hidden=true;
+ try{
+  const result=await agentApi("/api/agents/test",{agent});
+  $("#labScore").textContent=result.score+"/20";
+  $("#labVerdict").textContent=result.verdict;
+  $("#labTask").textContent=result.task;
+  $("#labAnswer").textContent=result.answer;
+  const fill=(selector,items)=>{const list=$(selector);list.innerHTML="";(items||[]).forEach(item=>{const li=document.createElement("li");li.textContent=item;list.append(li)})};
+  fill("#labStrengths",result.strengths);fill("#labGaps",result.gaps);
+  $("#labAdvice").textContent=result.advice||"";
+  $("#labMethod").textContent=result.method;
+  $("#labResult").hidden=false;$("#labStatus").textContent="Épreuve terminée.";
+ }catch(error){$("#labStatus").textContent=error.message;toast(error.message)}
+ finally{btn.disabled=false;btn.textContent="Lancer l'épreuve ↗"}
+});
 async function agentApi(path,body){const response=await fetch(API_BASE+path,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw new Error(data.error||"Exécution impossible.");return data}
 function showAgentPreview(data){
  agentProposal=data;$("#agentProposal").hidden=false;$("#agentBranchResult").hidden=true;

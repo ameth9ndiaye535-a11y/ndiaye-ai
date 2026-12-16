@@ -5,6 +5,13 @@ from flask_cors import CORS
 import requests
 
 app = Flask(__name__)
+
+# Reject oversized payloads before parsing JSON or contacting external services.
+app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
+
+@app.errorhandler(413)
+def request_too_large(_error):
+    return jsonify({"error": "Requête trop volumineuse (limite : 1 Mo)." }), 413
 allowed_origins = [
     "https://ameth9ndiaye535-a11y.github.io",
     "http://localhost:5500",

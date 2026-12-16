@@ -145,7 +145,15 @@
             <div class="github-controls"><label for="githubRepo">Dépôt autorisé</label><select id="githubRepo"><option value="">Chargement des dépôts…</option></select><label for="githubPath">Chemin du fichier</label><div class="github-path-row"><input id="githubPath" value="app.py" placeholder="ex. app.py ou src/index.js"><button class="gold-button" id="githubReadBtn" type="button">Lire le fichier ↗</button></div></div>
             <div class="github-file-meta" id="githubFileMeta">Aucun fichier chargé.</div>
             <pre class="github-file-content" id="githubFileContent">Les fichiers seront affichés ici après sélection.</pre>
-            <div class="agent-execution">
+            <div class="agent-execution" id="orchestrationPanel">
+<div class="panel-heading"><div><h3>Mission d'équipe supervisée</h3><p>COO → spécialistes → QA indépendant → correction si nécessaire → validation finale.</p></div></div>
+<label for="orchestrationMission">Mission complète</label>
+<textarea id="orchestrationMission" rows="4" placeholder="Décris le résultat attendu, les contraintes et les critères importants."></textarea>
+<div class="github-path-row"><button class="gold-button" id="orchestrationRunBtn" type="button">Lancer l'équipe supervisée ↗</button><span id="orchestrationStatus" class="github-file-meta">Aucune mission lancée.</span></div>
+<div id="orchestrationResult" hidden aria-live="polite"></div>
+<small class="github-note">Les rôles travaillent en séquence avec le même moteur Groq. Un verdict QA défavorable bloque la validation. Ce rapport ne modifie aucun dépôt et ne publie rien.</small>
+</div>
+<div class="agent-execution">
 <div class="panel-heading"><div><h3>Confier une tâche aux agents</h3><p>Développeur, designer et testeur collaborent pour produire un résultat concret.</p></div></div>
 <label for="agentTask">Mission à exécuter</label>
 <textarea id="agentTask" rows="4" placeholder="Exemple : crée un site vitrine premium pour ma boutique de vêtements, noir et or, responsive. N'invente pas de coordonnées."></textarea>
@@ -161,6 +169,6 @@
     </main>
   </div>
   <div class="toast" id="toast"></div>
-  <script src="app.js?v=20261216audit4"></script>
+  <script src="app.js?v=20261216orchestration1"></script>
 </body>
 </html>

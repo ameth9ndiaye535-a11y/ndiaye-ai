@@ -1,6 +1,8 @@
 import os
 import json
 from flask import Flask, jsonify, request
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from flask_cors import CORS
 import requests
 
@@ -19,6 +21,10 @@ allowed_origins = [
 ]
 CORS(app, resources={r"/api/*": {"origins": allowed_origins}}, allow_headers=["Content-Type", "Authorization"])
 
+# In-memory limits are suitable for the current single-instance free deployment.
+# Set RATELIMIT_STORAGE_URI to a shared Redis-compatible store before scaling out.
+limiter = Limiter(get_remote_address, app=app, default_limits=["120 per minute"], storage_uri=os.getenv("RATELIMIT_STORAGE_URI", "memory://"))
+
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 @app.get("/")
@@ -31,6 +37,7 @@ def healthz():
     return jsonify({"status": "ok", "service": "NDIAYE AI API"})
 
 @app.post("/api/chat")
+@limiter.limit("20 per minute")
 def chat():
     if not admin_user():
         return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
@@ -263,6 +270,7 @@ def chat():
 
 # Évaluation individuelle : une épreuve réelle, puis une correction séparée.
 @app.post("/api/agents/test")
+@limiter.limit("10 per minute")
 def test_agent():
     if not admin_user():
         return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
@@ -494,6 +502,7 @@ def github_repo_accessible(headers, repository):
         return None
 
 @app.post("/api/agents/generate-website")
+@limiter.limit("5 per minute")
 def generate_website_proposal():
     if not admin_user():
         return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401

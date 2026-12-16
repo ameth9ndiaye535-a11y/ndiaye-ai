@@ -3,7 +3,7 @@ const SUPABASE_KEY="sb_publishable_5z4bXXBvYPKjdairsjNiKQ_M66iJg8T";
 const API_BASE="https://ndiaye-ai-api.onrender.com";
 const state={missions:[],approvals:[],history:[],done:0,selectedAgent:"general",conversationId:null,profile:null};
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const names={overview:"Vue d'ensemble",chat:"Assistant IA",agents:"Mes agents",missions:"Missions",approvals:"Centre d'approbation",history:"Historique",github:"Espace GitHub",lab:"Laboratoire de tests"};
+const names={overview:"Vue d'ensemble",chat:"Assistant IA",agents:"Mes agents",missions:"Missions",approvals:"Centre d'approbation",history:"Historique",github:"Espace GitHub",lab:"Laboratoire de tests",connections:"Connexions"};
 let session=null;
 const conversation=[];
 function toast(msg){const el=$("#toast");el.textContent=msg;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2600)}
@@ -32,7 +32,7 @@ $("#authForm").addEventListener("submit",async e=>{e.preventDefault();const emai
 $("#logoutBtn").addEventListener("click",async()=>{try{if(session)await fetch(SUPABASE_URL+"/auth/v1/logout",{method:"POST",headers:authHeaders()})}catch{}session=null;conversation.length=0;state.conversationId=null;state.profile=null;state.missions=[];state.approvals=[];state.history=[];state.done=0;$("#messages").innerHTML="";localStorage.removeItem("ndiaye_ai_session");showAuth("Vous êtes déconnecté.")});
 async function enterApp(){if(!session?.access_token)throw new Error("Session invalide.");const u=await fetch(SUPABASE_URL+"/auth/v1/user",{headers:authHeaders()});if(!u.ok)throw new Error("Session expirée. Reconnectez-vous.");const user=await u.json();state.profile=user;$("#authScreen").hidden=true;$("#appShell").hidden=false;const display=user.user_metadata?.name||user.email?.split("@")[0]||"Utilisateur";$("#profileName").textContent=display;$("#profileEmail").textContent=user.email||"";$("#welcomeName").textContent=display+".";navigate("overview");try{await loadWorkspace()}catch(error){console.error("Chargement des données:",error);toast("Espace ouvert. Certaines données n’ont pas pu être chargées.")}}
 async function loadWorkspace(){const tasks=await Promise.allSettled([db("missions?select=*&order=created_at.desc"),db("approval_requests?select=*&order=created_at.desc"),db("profiles?select=display_name&id=eq."+state.profile.id),db("conversations?select=*&order=updated_at.desc&limit=1")]);const value=(i,fallback)=>tasks[i].status==="fulfilled"?tasks[i].value:fallback;state.missions=value(0,[])||[];state.approvals=value(1,[])||[];const profile=value(2,[])||[];const conversations=value(3,[])||[];if(profile?.[0]?.display_name){$("#profileName").textContent=profile[0].display_name;$("#welcomeName").textContent=profile[0].display_name+"."}if(conversations?.length){state.conversationId=conversations[0].id;try{const saved=await db("messages?select=role,content&conversation_id=eq."+state.conversationId+"&order=created_at.asc");$("#messages").innerHTML="";conversation.length=0;(saved||[]).forEach(m=>{conversation.push({role:m.role,content:m.content});addMessage(m.content,m.role==="user"?"user":"assistant")})}catch(error){console.warn("Historique non chargé:",error)}}render();if(tasks.some(t=>t.status==="rejected"))toast("Certaines données sont indisponibles. La navigation reste active.")}
-function navigate(view){if(view==="github")loadGitHubWorkspace();document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===view));$("#crumbName").textContent=names[view]||view;$("#sidebar").classList.remove("open")}
+function navigate(view){if(view==="github")loadGitHubWorkspace();if(view==="connections")loadIntegrationStatus();document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===view));$("#crumbName").textContent=names[view]||view;$("#sidebar").classList.remove("open")}
 document.addEventListener("click",e=>{const nav=e.target.closest(".nav-item");if(nav){navigate(nav.dataset.view);return}const go=e.target.closest("[data-go]");if(go){navigate(go.dataset.go);return}const menu=e.target.closest("#mobileMenu");if(menu){$("#sidebar").classList.toggle("open");return}const agent=e.target.closest("[data-agent]");if(agent){state.selectedAgent=agent.dataset.agent;navigate("chat");$("#chatInput").value="Je souhaite travailler avec l'agent "+agent.textContent.replace("Choisir cet agent ↗","").trim()+". Aide-moi à définir une mission.";$("#chatInput").focus();return}const suggestion=e.target.closest(".suggestions button");if(suggestion){$("#chatInput").value=suggestion.textContent;$("#chatInput").focus()}});
 function addMessage(text,who){
  const wrap=document.createElement("div");wrap.className="message "+who;
@@ -65,6 +65,44 @@ $("#chatForm").addEventListener("submit",async e=>{e.preventDefault();const inpu
 function render(){const pending=state.approvals.filter(x=>x.status==="pending").length;$("#missionStat").textContent=state.missions.length;$("#pendingStat").textContent=pending;$("#doneStat").textContent=state.missions.filter(m=>m.status==="completed").length;$("#approvalCount").textContent=pending;const missionList=$("#missionList");missionList.innerHTML="";if(!state.missions.length)missionList.innerHTML='<div class="empty-state"><span>▤</span><b>Aucune mission créée</b><small>Commencez une conversation pour définir votre première mission.</small></div>';state.missions.forEach(m=>{const row=document.createElement("div");row.className="table-row";const info=document.createElement("div"),b=document.createElement("b"),sm=document.createElement("small");b.textContent=m.title;sm.textContent=(m.agent_slug||"Assistant")+" · "+new Date(m.created_at).toLocaleString("fr-FR");info.append(b,document.createElement("br"),sm);const status=document.createElement("span");status.textContent=m.status;row.append(info,status);missionList.append(row)});const approvalList=$("#approvalList");approvalList.innerHTML="";if(!pending)approvalList.innerHTML='<div class="empty-state"><span>✓</span><b>Aucune demande en attente</b><small>Les validations proposées par les futures intégrations apparaîtront ici.</small></div>';state.approvals.filter(a=>a.status==="pending").forEach(a=>{const row=document.createElement("div");row.className="table-row";const info=document.createElement("div"),b=document.createElement("b"),sm=document.createElement("small");b.textContent=a.title;sm.textContent=a.action_type;info.append(b,document.createElement("br"),sm);row.append(info);approvalList.append(row)});const history=$("#historyList"),recent=$("#recentActivity");history.innerHTML="";recent.innerHTML="";const entries=state.missions.map(m=>({title:"Mission créée",detail:m.title,time:m.created_at}));if(!entries.length){history.innerHTML='<div class="empty-state"><span>◷</span><b>Historique vide</b><small>Vos activités apparaîtront ici.</small></div>';recent.innerHTML='<div class="empty-state"><span>◷</span><b>Aucune activité pour le moment</b><small>Vos missions et validations apparaîtront ici.</small></div>'}entries.forEach((h,i)=>{const row=document.createElement("div");row.className="table-row";const left=document.createElement("div"),b=document.createElement("b"),sm=document.createElement("small"),time=document.createElement("span");b.textContent=h.title;sm.textContent=h.detail;time.textContent=new Date(h.time).toLocaleString("fr-FR");left.append(b,document.createElement("br"),sm);row.append(left,time);history.append(row);if(i<3)recent.append(row.cloneNode(true))})}
 
 let githubLoaded=false;
+
+async function loadIntegrationStatus(){
+ const button=$("#integrationCheckBtn"),status=$("#integrationStatusText"),results=$("#integrationResults"),stamp=$("#integrationCheckedAt");
+ if(!session?.access_token){status.textContent="Connectez-vous pour vérifier les intégrations.";return}
+ if(button){button.disabled=true;button.textContent="Vérification en cours…"}
+ status.textContent="Contrôle réel de Supabase et de l’API Render…";results.innerHTML="";
+ try{
+  const response=await fetch(API_BASE+"/api/integrations/status",{method:"GET",headers:{"Authorization":"Bearer "+session.access_token}});
+  const data=await responseJson(response);
+  if(!response.ok)throw new Error(data.error||"Vérification impossible (HTTP "+response.status+").");
+  const rows=[
+   {name:"Supabase Auth",ok:!!data.supabase?.auth,detail:data.supabase?.auth?"Session administrateur authentifiée.":"Session Supabase non validée."},
+   {name:"Supabase Database",ok:!!data.supabase?.database,detail:data.supabase?.detail||"Accès à la base non confirmé."},
+   {name:"Render API",ok:!!data.render?.connected,detail:data.render?.detail||"API Render non confirmée."}
+  ];
+  rows.forEach(item=>{
+   const card=document.createElement("article");card.className="integration-result";
+   const top=document.createElement("div");top.className="integration-result-top";
+   const name=document.createElement("b");name.textContent=item.name;
+   const pill=document.createElement("span");pill.className="integration-pill "+(item.ok?"is-ok":"is-error");pill.textContent=item.ok?"CONNECTÉ":"À CORRIGER";
+   const detail=document.createElement("p");detail.textContent=item.detail;
+   top.append(name,pill);card.append(top,detail);results.append(card);
+  });
+  const allOk=rows.every(item=>item.ok);
+  status.textContent=allOk?"Les trois contrôles ont réussi.":"Un ou plusieurs contrôles nécessitent une correction.";
+  stamp.textContent="Dernière vérification : "+new Date().toLocaleString("fr-FR");
+  toast(allOk?"Toutes les connexions sont opérationnelles.":"Vérification terminée : consultez les détails.");
+ }catch(error){
+  status.textContent=error.message;
+  const card=document.createElement("article");card.className="integration-result";
+  const title=document.createElement("b");title.textContent="Contrôle impossible";
+  const detail=document.createElement("p");detail.textContent=error.message;
+  card.append(title,detail);results.append(card);
+  if(stamp)stamp.textContent="Aucune vérification réussie.";
+  toast(error.message);
+ }finally{if(button){button.disabled=false;button.textContent="Tester les connexions ↻"}}
+}
+$("#integrationCheckBtn").addEventListener("click",loadIntegrationStatus);
 
 let agentProposal=null;
 $("#labRunBtn").addEventListener("click",async()=>{

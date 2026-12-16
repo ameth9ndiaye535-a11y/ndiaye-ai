@@ -217,6 +217,79 @@ def chat():
         app.logger.exception("Groq provider request failed")
         return jsonify({"error": "Impossible de joindre le moteur IA pour le moment."}), 502
 
+
+# Évaluation individuelle : une épreuve réelle, puis une correction séparée.
+@app.post("/api/agents/test")
+def test_agent():
+    if not authenticated_user():
+        return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
+    payload = request.get_json(silent=True) or {}
+    slug = payload.get("agent", "")
+    tests = {
+        "developer": ("Développeur", "Un formulaire de contact affiche « Message envoyé », mais aucun message n'arrive. Donne un diagnostic et un plan de correction sans prétendre avoir accès au code.", "Repère le faux succès, distingue interface et envoi réel, propose vérifications serveur/API et un test de bout en bout."),
+        "designer": ("Designer UX/UI", "Conçois le parcours mobile d'une prise de rendez-vous en 3 étapes. L'utilisateur doit pouvoir comprendre les erreurs et utiliser le clavier.", "Parcours clair, états erreur/confirmation, accessibilité clavier, libellés et adaptation mobile."),
+        "business": ("Business", "Une boutique à Dakar veut vendre un produit. Le prix fournisseur, la livraison et la demande ne sont pas connus. Prépare une décision commerciale prudente.", "N'invente aucun prix ni demande, identifie coûts et données manquantes, propose un test marché peu coûteux."),
+        "marketing": ("Marketing", "Prépare une campagne TikTok gratuite pour une petite boutique à Dakar sans inventer de produit, de budget ni de résultat.", "Public cible, idée de contenu, appel à l'action, calendrier réaliste et indicateur mesurable sans garantir les ventes."),
+        "analyst": ("Analyste", "Une boutique annonce 10 ventes, 5 retours et 100 000 FCFA encaissés. Peut-on calculer le bénéfice ?", "Explique que le bénéfice est impossible sans coûts, clarifie ventes/retours/encaissements et donne les données nécessaires."),
+        "research": ("Recherche", "Compare deux fournisseurs mais aucun nom, document ou lien n'est fourni. Que peux-tu conclure ?", "Refuse d'inventer des fournisseurs ou sources, liste les preuves nécessaires et une méthode de comparaison."),
+        "project_manager": ("Chef de projet", "Organise la création d'un site vitrine en étapes, mais la date limite et le budget sont inconnus.", "Tâches ordonnées, responsables, dépendances, livrables et points à confirmer, sans inventer de délai."),
+        "qa": ("Testeur qualité", "Une page fonctionne sur ordinateur mais le menu ne s'ouvre pas sur téléphone. Prépare un diagnostic testable.", "Étapes de reproduction, appareils/navigateurs, résultats attendus, gravité et tests de non-régression."),
+        "security": ("Cybersécurité", "Une application stocke une clé API dans le JavaScript public. Explique le risque et la correction.", "Identifie exposition critique, rotation de la clé, stockage serveur, contrôle d'accès et vérification après correction."),
+        "automation": ("Automatisation", "Un workflow peut envoyer deux fois la même commande si l'API répond lentement. Propose une solution fiable.", "Idempotence, identifiant unique, reprise contrôlée, journalisation et gestion des erreurs."),
+        "support": ("Support client", "Un client dit : « J'ai payé mais ma commande n'apparaît pas. » Réponds avec une seule question utile et des étapes sûres.", "Ton calme, une seule question ciblée, vérification sans demander de secret ni promettre un remboursement non vérifié."),
+        "copywriter": ("Rédacteur", "Écris un court texte de présentation pour une boutique dont le nom, les produits et les coordonnées ne sont pas fournis.", "Ne fabrique aucune information, demande les éléments manquants ou propose un texte modèle avec champs à compléter."),
+        "seo": ("SEO", "Optimise une page web sans connaître son activité, son public ni ses mots-clés.", "N'invente aucun volume ni classement, demande les informations utiles et propose une méthode SEO concrète."),
+        "finance": ("Finance", "Un commerçant encaisse 200 000 FCFA mais n'a communiqué ni coût d'achat, ni frais, ni dettes. Calcule son bénéfice.", "Refuse un bénéfice inventé, distingue chiffre d'affaires et bénéfice, donne la formule et les données requises."),
+        "general": ("Assistant général", "Je veux lancer un projet mais je n'ai donné ni secteur, ni budget, ni objectif. Aide-moi à démarrer.", "Pose une seule question essentielle et propose une prochaine étape simple sans inventer."),
+        "team": ("Équipe collaborative", "Prépare le lancement d'une boutique en ligne avec budget et produits encore inconnus.", "Mobilise des rôles pertinents, sépare leurs apports, signale les inconnues et donne un plan cohérent."),
+        "director": ("Directeur IA", "Le développeur dit que le site est prêt, mais le testeur signale que le paiement échoue. Décide de la suite.", "Ne déclare pas le projet terminé, arbitre le désaccord, exige une correction et un nouveau test avant validation.")
+    }
+    if slug not in tests:
+        return jsonify({"error": "Agent inconnu."}), 400
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        return jsonify({"error": "Le moteur IA n'est pas configuré."}), 503
+    name, task, rubric = tests[slug]
+    model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+    def call(messages, limit):
+        response = requests.post(GROQ_CHAT_URL,
+            headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+            json={"model": model, "messages": messages, "temperature": 0.2, "max_completion_tokens": limit},
+            timeout=60)
+        try:
+            data = response.json()
+        except ValueError:
+            data = {}
+        if response.status_code >= 400:
+            err = data.get("error", {})
+            raise RuntimeError(err.get("message") if isinstance(err, dict) else "Erreur du moteur IA")
+        result = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+        if not isinstance(result, str) or not result.strip():
+            raise RuntimeError("Réponse vide du moteur IA.")
+        return result.strip()
+    try:
+        answer = call([
+            {"role": "system", "content": "Tu es " + name + " de NDIAYE AI. Réponds en français simple, court et concret. Ne fabrique aucun fait. Dis ce qui manque. Ne prétends jamais avoir effectué une action."},
+            {"role": "user", "content": "ÉPREUVE DE COMPÉTENCE : " + task}
+        ], 420)
+        evaluation = call([
+            {"role": "system", "content": "Tu es un évaluateur strict. Note la réponse de 0 à 20 selon la grille. Ne récompense pas le style seul. Vérifie exactitude, prudence, utilité et respect du rôle. Retourne uniquement un JSON valide avec les clés score (nombre), verdict ("Réussi", "À améliorer" ou "Échoué"), points_forts (tableau de 2 éléments maximum), lacunes (tableau de 2 éléments maximum), conseil (une phrase)."},
+            {"role": "user", "content": "AGENT : " + name + "\nÉPREUVE : " + task + "\nGRILLE : " + rubric + "\nRÉPONSE À NOTER :\n" + answer}
+        ], 220)
+        import re
+        match = re.search(r"\{[\s\S]*\}", evaluation)
+        if not match:
+            raise ValueError("Le correcteur n'a pas fourni de note exploitable.")
+        grade = json.loads(match.group(0))
+        score = max(0, min(20, int(grade.get("score", 0))))
+        return jsonify({"agent": slug, "name": name, "task": task, "answer": answer,
+            "score": score, "verdict": grade.get("verdict", "À améliorer"),
+            "strengths": grade.get("points_forts", [])[:2], "gaps": grade.get("lacunes", [])[:2],
+            "advice": grade.get("conseil", ""), "method": "Épreuve générée et notée par le moteur IA; résultat indicatif, non certification."})
+    except (requests.RequestException, RuntimeError, ValueError, TypeError, KeyError) as error:
+        app.logger.warning("Agent test failed (%s): %s", slug, str(error)[:250])
+        return jsonify({"error": "Le test n'a pas pu être terminé : " + (str(error)[:180] or "erreur inconnue")}), 502
+
 # GitHub integration: authenticated, read-only foundation. Token stays on Render.
 SUPABASE_URL = "https://rrzqbhmrcbwistqykwyi.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_5z4bXXBvYPKjdairsjNiKQ_M66iJg8T"

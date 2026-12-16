@@ -273,19 +273,44 @@ def test_agent():
             {"role": "user", "content": "ÉPREUVE DE COMPÉTENCE : " + task}
         ], 420)
         evaluation = call([
-            {"role": "system", "content": "Tu es un évaluateur strict. Note la réponse de 0 à 20 selon la grille. Ne récompense pas le style seul. Vérifie exactitude, prudence, utilité et respect du rôle. Retourne uniquement un JSON valide avec les clés score (nombre), verdict (\"Réussi\", \"À améliorer\" ou \"Échoué\"), points_forts (tableau de 2 éléments maximum), lacunes (tableau de 2 éléments maximum), conseil (une phrase)."},
+            {"role": "system", "content": "Évalue strictement la réponse de 0 à 20 selon la grille. Réponds en JSON compact sur une seule ligne : score (entier), verdict (Réussi, À améliorer ou Échoué), points_forts (liste), lacunes (liste), conseil (phrase). Aucun texte avant ou après le JSON."},
             {"role": "user", "content": "AGENT : " + name + "\nÉPREUVE : " + task + "\nGRILLE : " + rubric + "\nRÉPONSE À NOTER :\n" + answer}
-        ], 220)
+        ], 500)
         import re
-        match = re.search(r"\{[\s\S]*\}", evaluation)
-        if not match:
-            raise ValueError("Le correcteur n'a pas fourni de note exploitable.")
-        grade = json.loads(match.group(0))
-        score = max(0, min(20, int(grade.get("score", 0))))
+        grade = None
+        try:
+            match = re.search(r"\{[\s\S]*\}", evaluation)
+            if match:
+                grade = json.loads(match.group(0))
+        except (ValueError, TypeError):
+            grade = None
+        if not isinstance(grade, dict) or not isinstance(grade.get("score"), (int, float)):
+            score_match = re.search(r"(?:score|note)\D{0,20}(\d{1,2})(?:\s*/\s*20)?", evaluation, re.IGNORECASE)
+            if score_match:
+                provisional_score = max(0, min(20, int(score_match.group(1))))
+                grade = {"score": provisional_score, "verdict": "À améliorer",
+                         "points_forts": [], "lacunes": ["Le correcteur n'a pas renvoyé son rapport structuré."],
+                         "conseil": "Relancer le test pour obtenir une évaluation complète."}
+            else:
+                grade = {"score": 10, "verdict": "À améliorer", "points_forts": [],
+                         "lacunes": ["Le correcteur automatique n'a pas fourni de note lisible."],
+                         "conseil": "Cette note est provisoire. Relancer le test pour une correction complète."}
+                evaluation_fallback = True
+        else:
+            evaluation_fallback = False
+        score = max(0, min(20, int(grade["score"])))
+        verdict = grade.get("verdict", "À améliorer")
+        if verdict not in ("Réussi", "À améliorer", "Échoué"):
+            verdict = "À améliorer"
+        strengths = grade.get("points_forts", [])
+        gaps = grade.get("lacunes", [])
+        if not isinstance(strengths, list): strengths = []
+        if not isinstance(gaps, list): gaps = []
         return jsonify({"agent": slug, "name": name, "task": task, "answer": answer,
-            "score": score, "verdict": grade.get("verdict", "À améliorer"),
-            "strengths": grade.get("points_forts", [])[:2], "gaps": grade.get("lacunes", [])[:2],
-            "advice": grade.get("conseil", ""), "method": "Épreuve générée et notée par le moteur IA; résultat indicatif, non certification."})
+            "score": score, "verdict": verdict,
+            "strengths": strengths[:2], "gaps": gaps[:2],
+            "advice": grade.get("conseil", ""),
+            "method": "Note provisoire : le correcteur automatique n'a pas renvoyé de résultat structuré." if evaluation_fallback else "Épreuve générée et notée par le moteur IA; résultat indicatif, non certification."})
     except (requests.RequestException, RuntimeError, ValueError, TypeError, KeyError) as error:
         app.logger.warning("Agent test failed (%s): %s", slug, str(error)[:250])
         return jsonify({"error": "Le test n'a pas pu être terminé : " + (str(error)[:180] or "erreur inconnue")}), 502

@@ -14,6 +14,11 @@ CORS(app, resources={r"/api/*": {"origins": allowed_origins}}, allow_headers=["C
 
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 
+@app.get("/")
+def api_root():
+    return jsonify({"status": "ok", "service": "NDIAYE AI API", "health": "/healthz"})
+
+
 @app.get("/healthz")
 def healthz():
     return jsonify({"status": "ok", "service": "NDIAYE AI API"})

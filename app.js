@@ -4,12 +4,12 @@ const API_BASE="https://ndiaye-ai-api.onrender.com";
 const state={missions:[],approvals:[],history:[],done:0,selectedAgent:"general",conversationId:null,profile:null};
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const names={overview:"Vue d'ensemble",chat:"Assistant IA",agents:"Mes agents",missions:"Missions",approvals:"Centre d'approbation",history:"Historique",github:"Espace GitHub",lab:"Laboratoire de tests"};
-let session=null,signupMode=false;
+let session=null;
 const conversation=[];
 function toast(msg){const el=$("#toast");el.textContent=msg;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2600)}
 async function responseJson(response){const raw=await response.text();try{return raw?JSON.parse(raw):{}}catch{return {error:"Réponse serveur illisible (HTTP "+response.status+")."}}}
 function authHeaders(extra={}){return {"apikey":SUPABASE_KEY,"Authorization":"Bearer "+(session?.access_token||SUPABASE_KEY),...extra}}
-async function authRequest(path,body){let r;try{r=await fetch(SUPABASE_URL+"/auth/v1/"+path,{method:"POST",headers:{"apikey":SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)})}catch(error){throw new Error("Connexion réseau impossible. Vérifiez Internet puis réessayez.")}const d=await responseJson(r);if(!r.ok)throw new Error(d.msg||d.message||d.error_description||d.error||d.error||"Authentification impossible (HTTP "+r.status+").");return d}
+async function authRequest(path,body){let r;try{r=await fetch(SUPABASE_URL+"/auth/v1/"+path,{method:"POST",headers:{"apikey":SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)})}catch(error){throw new Error("Connexion réseau impossible. Vérifiez Internet puis réessayez.")}const d=await responseJson(r);if(!r.ok)throw new Error(d.msg||d.message||d.error_description||d.error||"Authentification impossible (HTTP "+r.status+").");return d}
 async function refreshSession(){
   if(!session?.refresh_token)throw new Error("Session expirée. Reconnectez-vous.");
   const refreshed=await authRequest("token?grant_type=refresh_token",{refresh_token:session.refresh_token});

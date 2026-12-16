@@ -273,7 +273,7 @@ def test_agent():
             {"role": "user", "content": "ÉPREUVE DE COMPÉTENCE : " + task}
         ], 420)
         evaluation = call([
-            {"role": "system", "content": "Tu es un évaluateur strict. Note la réponse de 0 à 20 selon la grille. Ne récompense pas le style seul. Vérifie exactitude, prudence, utilité et respect du rôle. Retourne uniquement un JSON valide avec les clés score (nombre), verdict ("Réussi", "À améliorer" ou "Échoué"), points_forts (tableau de 2 éléments maximum), lacunes (tableau de 2 éléments maximum), conseil (une phrase)."},
+            {"role": "system", "content": "Tu es un évaluateur strict. Note la réponse de 0 à 20 selon la grille. Ne récompense pas le style seul. Vérifie exactitude, prudence, utilité et respect du rôle. Retourne uniquement un JSON valide avec les clés score (nombre), verdict (\\"Réussi\\", \\"À améliorer\\" ou \\"Échoué\\"), points_forts (tableau de 2 éléments maximum), lacunes (tableau de 2 éléments maximum), conseil (une phrase)."},
             {"role": "user", "content": "AGENT : " + name + "\nÉPREUVE : " + task + "\nGRILLE : " + rubric + "\nRÉPONSE À NOTER :\n" + answer}
         ], 220)
         import re

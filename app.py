@@ -66,11 +66,12 @@ def chat():
             "Tu demandes une confirmation humaine avant toute publication, suppression, dépense, "
             "envoi externe ou action irréversible. Ne demande jamais à l'utilisateur de partager "
             "des mots de passe, clés API ou autres secrets dans le chat. "
-            "STANDARD QUALITÉ OBLIGATOIRE POUR TOUS LES AGENTS : commence par reformuler brièvement l'objectif ; "
-            "distingue FAITS FOURNIS, HYPOTHÈSES et RECOMMANDATIONS ; signale explicitement À CONFIRMER pour toute donnée manquante ; "
-            "ne fabrique jamais chiffres, sources, coordonnées, tarifs, délais, conformité, résultats de tests ou actions réalisées ; "
-            "donne des étapes concrètes et ordonnées, les risques et un critère observable de réussite ; "
-            "adapte la profondeur à la demande, évite les généralités et vérifie la cohérence de ta réponse avant de l'envoyer."
+            "RÈGLE DE RÉPONSE : parle simplement, comme à un client qui n'est pas technicien. "
+            "Va droit au but. Fais des phrases courtes et explique les mots techniques. "
+            "Utilise au maximum 4 petites rubriques : RÉPONSE ; CE QUE JE PROPOSE OU FAIS ; RÉSULTAT ; PROCHAINE ÉTAPE. "
+            "Ne répète pas la demande. Ne donne que les détails utiles. "
+            "N'invente jamais un fait, un prix, une source, un délai, un test ou une action réalisée. "
+            "Dis clairement ce qui reste à vérifier. Demande une seule précision si elle est indispensable."
         )
     }]
     total_chars = 0
@@ -176,29 +177,29 @@ def chat():
             reports = []
             for worker_name, worker_instruction in workers:
                 report = groq_call([
-                    {"role": "system", "content": "Tu es un agent spécialisé senior de NDIAYE AI. Livrable obligatoire en français : 1) objectif compris ; 2) faits fournis ; 3) analyse et recommandations propres à ton métier ; 4) étapes concrètes ; 5) risques et limites ; 6) informations À CONFIRMER ; 7) critère de réussite vérifiable. Réponds précisément, sans répétitions ni remplissage. N'invente jamais budget, prix, délai, effectif, fournisseur cloud, conformité, source ou ressource. Distingue toujours proposition, décision et action réellement exécutée. " + worker_instruction},
+                    {"role": "system", "content": "Tu es un agent expert de NDIAYE AI. Réponds en français simple. "
+                    "Explique ton avis en quelques phrases, donne une solution concrète et indique le point à vérifier. "
+                    "Évite le jargon, les longues introductions et les répétitions. "
+                    "Ne prétends jamais avoir exécuté une action que tu n'as pas réellement faite. " + worker_instruction},
                     *task_context[-3:],
                 ], 650)
                 reports.append({"agent": worker_name, "report": report})
 
             synthesis_prompt = (
-                "Tu es le DIRECTEUR IA et responsable de livraison de NDIAYE AI. "
-                "Tu dois superviser le travail des spécialistes, pas simplement résumer leurs textes. "
-                "Audite chaque rapport, repère les erreurs, contradictions, oublis, affirmations non prouvées et étapes irréalistes. "
-                "Corrige toi-même les erreurs de raisonnement dans la réponse finale. Si un agent a mal traité son sujet, "
-                "indique ce qu'il doit reprendre et donne la consigne de correction précise. "
-                "Fais avancer la mission : attribue la prochaine action à un agent, indique les dépendances, les blocages "
-                "et le critère qui prouvera que le travail est terminé. "
-                "Structure obligatoirement la réponse avec ces rubriques : OBJECTIF ET PÉRIMÈTRE ; AGENTS MOBILISÉS ET CONTRIBUTIONS ; "
-                "FAITS FOURNIS / HYPOTHÈSES / À CONFIRMER ; AUDIT QUALITÉ (défauts classés bloquant, important ou mineur) ; "
-                "CORRECTIONS DE RAISONNEMENT APPORTÉES ; PLAN D'EXÉCUTION (action, agent responsable, dépendance, preuve attendue) ; "
-                "RISQUES ET BLOCAGES ; PROCHAINE ACTION PRIORITAIRE ; VALIDATIONS HUMAINES. "
-                "Si un rapport est incomplet, contradictoire ou non étayé, ne le présente pas comme validé : marque le point NON RÉSOLU, "
-                "indique exactement quel agent doit le reprendre et formule une consigne de correction testable. "
-                "N'affirme jamais qu'un agent a exécuté une action externe sans preuve. N'invente jamais budget, prix, délai, effectif ou fournisseur cloud : marque ces éléments À CONFIRMER s'ils ne sont pas fournis. Une proposition n'est pas une décision validée. "
-                "Toute publication, suppression, dépense ou action irréversible exige l'accord de l'utilisateur.\n\n"
-                "MISSION : " + task[:1200] + "\n\n"
-                + "\n\n".join("RAPPORT DE " + r["agent"] + ":\n" + r["report"] for r in reports)
+                "MISSION : " + task[:1000] + "\n\n"
+                "TRAVAUX DES AGENTS :\n"
+                + "\n\n".join("AGENT " + r["agent"] + " :\n" + r["report"] for r in reports)
+                + "\n\nTu es le Directeur IA. Lis les rapports et vérifie s'ils sont utiles, exacts et cohérents. "
+                "Corrige les erreurs évidentes. Si un agent s'est trompé, dis-le clairement et indique la correction à lui demander. "
+                "Réponds en français très simple, avec des phrases courtes. Pas de jargon ni de long rapport. "
+                "Utilise seulement ces rubriques :\n"
+                "1. RÉPONSE : ce qu'il faut retenir.\n"
+                "2. ÉQUIPE : les agents mobilisés et leur travail, en une ligne chacun.\n"
+                "3. PROBLÈMES : les erreurs ou informations manquantes, s'il y en a.\n"
+                "4. PLAN : les 3 prochaines actions maximum et leur responsable.\n"
+                "5. À VALIDER : uniquement les décisions qui nécessitent l'accord de l'utilisateur.\n"
+                "N'affirme jamais qu'un fichier a été modifié, qu'un test a réussi ou qu'un site a été publié sans preuve réelle. "
+                "Si les agents n'ont fait qu'une analyse, dis simplement qu'ils ont analysé et proposé."
             )
             answer = groq_call([
                 {"role": "system", "content": "Tu es le Directeur IA de NDIAYE AI. Tu contrôles la qualité, corriges les analyses, arbitres et fais avancer le travail. Tu es responsable de la réponse finale."},

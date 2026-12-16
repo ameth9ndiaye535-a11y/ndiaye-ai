@@ -291,6 +291,19 @@ def test_agent():
                 grade = json.loads(match.group(0))
         except (ValueError, TypeError):
             grade = None
+        # Une seconde tentative est faite si le correcteur ne renvoie pas un JSON exploitable.
+        if not isinstance(grade, dict) or not isinstance(grade.get("score"), (int, float)):
+            retry = call([
+                {"role": "system", "content": "Tu es un correcteur strict. Réponds UNIQUEMENT avec un objet JSON valide sur une seule ligne, sans Markdown ni commentaire. Format exact : {\"score\": 0, \"verdict\": \"Échoué\", \"points_forts\": [], \"lacunes\": [], \"conseil\": \"...\"}. score est un entier de 0 à 20; verdict vaut Réussi, À améliorer ou Échoué."},
+                {"role": "user", "content": "Recommence la correction. Évalue la réponse selon la grille et le cas ci-dessous. Ta réponse précédente n'était pas un JSON valide.\nAGENT : " + name + "\nÉPREUVE : " + task + "\nGRILLE : " + rubric + "\nRÉPONSE :\n" + answer}
+            ], 500)
+            evaluation = retry
+            try:
+                match = re.search(r"\{[\s\S]*\}", evaluation)
+                if match:
+                    grade = json.loads(match.group(0))
+            except (ValueError, TypeError):
+                grade = None
         if not isinstance(grade, dict) or not isinstance(grade.get("score"), (int, float)):
             score_match = re.search(r"(?:score|note)\D{0,20}(\d{1,2})(?:\s*/\s*20)?", evaluation, re.IGNORECASE)
             if score_match:

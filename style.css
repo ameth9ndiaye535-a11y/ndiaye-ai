@@ -149,3 +149,14 @@ body{position:relative}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Diagnostic des connexions */
+.integration-panel{display:grid;gap:18px}
+.integration-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.integration-result{min-width:0;border:1px solid #39332a;border-radius:12px;padding:16px;background:#11110f}
+.integration-result-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.integration-result p{margin:12px 0 0;color:#bcb7aa;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.integration-pill{font-size:10px;font-weight:800;letter-spacing:.08em;padding:6px 9px;border-radius:999px}
+.integration-pill.is-ok{color:#b8e4c4;background:#173323;border:1px solid #285d3c}
+.integration-pill.is-error{color:#f1c0a9;background:#3a211b;border:1px solid #704033}
+@media(max-width:760px){.integration-results{grid-template-columns:1fr}.integration-panel .github-status-row{display:grid;gap:14px}.integration-panel .github-status-row button{width:100%}}

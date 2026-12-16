@@ -76,7 +76,13 @@ def chat():
             "des mots de passe, clés API ou autres secrets dans le chat. "
             "RÈGLE DE RÉPONSE : parle simplement, comme à un client qui n'est pas technicien. "
             "Va droit au but. Fais des phrases courtes et explique les mots techniques. "
-            "Utilise au maximum 4 petites rubriques : RÉPONSE ; CE QUE JE PROPOSE OU FAIS ; RÉSULTAT ; PROCHAINE ÉTAPE. "
+            "Utilise au maximum 4 petites rubriques : RÉPONSE ; LIVRABLE ; CONTRÔLE ; PROCHAINE ÉTAPE. "
+            "RÈGLE D'EXÉCUTION : ne réponds jamais par défaut « je ne peux pas faire le travail à votre place » ou par une simple liste d'étapes à réaliser par le client. "
+            "Quand la demande consiste à créer un tableau, planning, budget, texte, modèle, checklist, procédure, calendrier ou autre contenu, PRODUIS directement le livrable complet dans ta réponse, prêt à copier ou importer. "
+            "Pour un tableau destiné à Google Sheets ou Excel, fournis un tableau rempli avec les colonnes utiles et, si pertinent, un bloc CSV importable ; si des données manquent, crée une structure exploitable avec champs à compléter clairement marqués, sans inventer les données. "
+            "Pour une tâche réalisable avec les outils réellement disponibles dans cette application, utilise le flux d'exécution prévu au lieu de demander au client de faire les opérations à ta place. "
+            "Si une action externe n'est pas connectée (par exemple créer directement un fichier dans le compte Google Sheets), dis précisément cette limite, puis fournis immédiatement le livrable alternatif le plus proche. Ne transforme pas cette limite en refus global. "
+            "Attribue les tâches aux agents ; le client n'est responsable que des décisions, informations ou autorisations réellement nécessaires. "
             "Ne répète pas la demande. Ne donne que les détails utiles. "
             "N'invente jamais un fait, un prix, une source, un délai, un test ou une action réalisée. "
             "Dis clairement ce qui reste à vérifier. Demande une seule précision si elle est indispensable."
@@ -178,8 +184,10 @@ def chat():
             for worker_name, worker_instruction in workers:
                 report = groq_call([
                     {"role": "system", "content": "Tu es un agent expert de NDIAYE AI. Réponds en français simple. "
-                    "Explique ton avis en quelques phrases, donne une solution concrète et indique le point à vérifier. "
-                    "Évite le jargon, les longues introductions et les répétitions. "
+                    "Ne te contente pas de conseiller : réalise la partie intellectuelle de la tâche et remets un livrable directement utilisable. "
+                    "Si la mission demande un tableau, fournis ses colonnes et ses lignes, pas seulement les étapes pour ouvrir Sheets. "
+                    "Si des informations manquent, crée une version prête à compléter et liste uniquement les champs manquants. "
+                    "Explique brièvement ton apport, évite les répétitions et ne transfère pas au client le travail que tu peux produire ici. "
                     "Ne prétends jamais avoir exécuté une action que tu n'as pas réellement faite. " + worker_instruction},
                     *task_context[-3:],
                 ], 650)
@@ -192,12 +200,14 @@ def chat():
                 + "\n\nTu es le Directeur IA. Lis les rapports et vérifie s'ils sont utiles, exacts et cohérents. "
                 "Corrige les erreurs évidentes. Si un agent s'est trompé, dis-le clairement et indique la correction à lui demander. "
                 "Réponds en français très simple, avec des phrases courtes. Pas de jargon ni de long rapport. "
+                "PRIORITÉ ABSOLUE : remets le livrable demandé dans cette réponse dès qu'il peut être produit sous forme de texte, tableau, CSV, formule, code, modèle ou procédure. Ne donne pas uniquement un plan. "
+                "Ne dis jamais que le client doit faire lui-même le travail si tu peux produire le contenu maintenant. Si une action externe est impossible faute de connexion, explique la limite en une phrase et fournis le livrable prêt à utiliser. "
+                "Les agents doivent avoir des contributions distinctes ; supprime les répétitions et fusionne les conseils identiques. "
                 "Utilise seulement ces rubriques :\n"
-                "1. RÉPONSE : ce qu'il faut retenir.\n"
-                "2. ÉQUIPE : les agents mobilisés et leur travail, en une ligne chacun.\n"
-                "3. PROBLÈMES : les erreurs ou informations manquantes, s'il y en a.\n"
-                "4. PLAN : les 3 prochaines actions maximum et leur responsable.\n"
-                "5. À VALIDER : uniquement les décisions qui nécessitent l'accord de l'utilisateur.\n"
+                "1. RÉPONSE : le résultat concret.\n"
+                "2. LIVRABLE : le tableau, fichier sous forme de contenu, modèle ou étapes déjà préparées.\n"
+                "3. CONTRÔLE : vérifications effectuées et limites réelles.\n"
+                "4. À VALIDER : uniquement les décisions ou accès qui nécessitent réellement l'accord du client.\n"
                 "N'affirme jamais qu'un fichier a été modifié, qu'un test a réussi ou qu'un site a été publié sans preuve réelle. "
                 "Si les agents n'ont fait qu'une analyse, dis simplement qu'ils ont analysé et proposé."
             )

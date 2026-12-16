@@ -117,12 +117,14 @@ def test_commit_proposal_rejects_incomplete_file_set_after_auth(monkeypatch):
     assert "exactement trois fichiers" in response.get_json()["error"]
 
 
-def test_orchestration_rejects_missing_admin_session(client):
+def test_orchestration_rejects_missing_admin_session(client, monkeypatch):
+    monkeypatch.setattr(app_module.limiter, "enabled", False)
     response = client.post("/api/agents/orchestrate", json={"mission": "Créer un site"})
     assert response.status_code == 401
 
 
 def test_orchestration_validates_mission_before_calling_groq(monkeypatch):
+    monkeypatch.setattr(app_module.limiter, "enabled", False)
     monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})
     monkeypatch.setattr(app_module, "_orchestration_call", lambda *args, **kwargs: pytest.fail("Groq ne doit pas être appelé"))
     app_module.app.config.update(TESTING=True)

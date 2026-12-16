@@ -140,7 +140,7 @@ def chat():
                 item.get("content", "") for item in messages[-4:]
                 if isinstance(item, dict) and item.get("role") == "user" and isinstance(item.get("content"), str)
             ).lower()
-            if agent in ("director", "team"):
+            if agent in ("director", "team", "operations_director"):
                 # Les cinq responsables constituent le noyau de pilotage de NDIAYE AI.
                 # Les contributions restent des analyses IA; aucune action externe n'est simulée.
                 workers = [

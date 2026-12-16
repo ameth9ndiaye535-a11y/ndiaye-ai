@@ -123,6 +123,41 @@ def test_orchestration_rejects_missing_admin_session(client, monkeypatch):
     assert response.status_code == 401
 
 
+def test_orchestration_rejects_invalid_n8n_service_token(client, monkeypatch):
+    monkeypatch.setattr(app_module.limiter, "enabled", False)
+    monkeypatch.setattr(app_module, "admin_user", lambda: None)
+    monkeypatch.setenv("N8N_WEBHOOK_SECRET", "expected-secret")
+    response = client.post(
+        "/api/agents/orchestrate",
+        json={"mission": "Créer un site"},
+        headers={"X-NDIAYE-N8N-TOKEN": "wrong-secret"},
+    )
+    assert response.status_code == 401
+
+
+def test_orchestration_accepts_n8n_service_token(monkeypatch):
+    monkeypatch.setattr(app_module.limiter, "enabled", False)
+    monkeypatch.setattr(app_module, "admin_user", lambda: None)
+    monkeypatch.setenv("N8N_WEBHOOK_SECRET", "expected-secret")
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    responses = iter([
+        '{"objective":"Créer le site","tasks":[{"role":"frontend","task":"Construire la page"},{"role":"security","task":"Vérifier les accès"}],"acceptance_criteria":["Page complète","Accès protégés"]}',
+        "Livrable frontend prêt pour revue.",
+        "Contrôles de sécurité à appliquer.",
+        '{"verdict":"PASS","blocking_issues":[],"major_issues":[],"minor_issues":[]}',
+    ])
+    monkeypatch.setattr(app_module, "_orchestration_call", lambda *args, **kwargs: next(responses))
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        response = test_client.post(
+            "/api/agents/orchestrate",
+            json={"mission": "Créer un site sécurisé"},
+            headers={"X-NDIAYE-N8N-TOKEN": "expected-secret"},
+        )
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "ready_for_human_review"
+
+
 def test_orchestration_validates_mission_before_calling_groq(monkeypatch):
     monkeypatch.setattr(app_module.limiter, "enabled", False)
     monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})

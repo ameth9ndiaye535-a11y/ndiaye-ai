@@ -940,7 +940,7 @@ def generate_website_proposal():
                         {"role": "user", "content": prompt}
                     ],
                     "temperature": 0.2,
-                    "max_completion_tokens": 1500
+                    "max_completion_tokens": 6000
                 },
                 timeout=100
             )
@@ -1061,7 +1061,7 @@ def generate_website_proposal():
                             {"role": "user", "content": repair_prompt}
                         ],
                         "temperature": 0.1,
-                        "max_completion_tokens": 1500
+                        "max_completion_tokens": 6000
                     },
                     timeout=100
                 )

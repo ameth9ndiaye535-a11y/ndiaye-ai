@@ -169,7 +169,7 @@ def test_orchestration_blocks_delivery_when_qa_recheck_fails(monkeypatch):
         "Page proposée.",
         "API proposée.",
         '{"verdict":"REWORK","blocking_issues":["Le formulaire ne fonctionne pas"],"major_issues":[],"minor_issues":[]}',
-        "Correction proposée mais non testée.",
+        '{"summary":"Livrables corrigés","corrected_deliverables":[{"role":"frontend","deliverable":"Page corrigée avec formulaire accessible et validation robuste."},{"role":"backend","deliverable":"API corrigée avec validation et traitement sûr du formulaire."}],"unresolved_issues":[]}',
         '{"verdict":"REWORK","blocking_issues":["Le formulaire reste non vérifié"],"major_issues":[],"minor_issues":[]}',
     ])
     monkeypatch.setattr(app_module, "_orchestration_call", lambda *args, **kwargs: next(responses))

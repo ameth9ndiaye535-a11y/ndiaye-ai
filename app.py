@@ -415,7 +415,13 @@ def commit_website_proposal():
         created = requests.post(GITHUB_API + "/repos/" + repository + "/git/refs", headers=headers,
             json={"ref":"refs/heads/" + branch,"sha":base.json()["object"]["sha"]}, timeout=20)
         if created.status_code >= 400:
-            return jsonify({"error":"GitHub n'a pas pu créer la branche de travail."}), 502
+            try:
+                github_error = created.json()
+            except ValueError:
+                github_error = {}
+            detail = str(github_error.get("message") or created.text or "Réponse GitHub inconnue")[:350]
+            app.logger.warning("GitHub branch creation failed: HTTP %s - %s", created.status_code, detail)
+            return jsonify({"error":"GitHub refuse la création de branche (HTTP " + str(created.status_code) + ") : " + detail}), 502
         for filename in ("index.html","style.css","app.js"):
             url = GITHUB_API + "/repos/" + repository + "/contents/" + filename
             current = requests.get(url, headers=headers, params={"ref":branch}, timeout=15)

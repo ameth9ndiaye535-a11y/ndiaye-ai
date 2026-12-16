@@ -38,6 +38,7 @@
         <button class="nav-item active" data-view="overview"><span>◫</span> Vue d'ensemble</button>
         <button class="nav-item" data-view="chat"><span>✳</span> Assistant IA</button>
         <button class="nav-item" data-view="agents"><span>◇</span> Mes agents</button>
+        <button class="nav-item" data-view="lab"><span>✓</span> Laboratoire de tests</button>
         <button class="nav-item" data-view="missions"><span>▤</span> Missions</button>
         <button class="nav-item" data-view="approvals"><span>✓</span> Centre d'approbation <i id="approvalCount">0</i></button>
         <button class="nav-item" data-view="history"><span>◷</span> Historique</button>
@@ -100,6 +101,36 @@
           <article class="agent-card"><div class="agent-icon blue">⌕</div><h3>Expert SEO</h3><p>Référencement naturel, structure des pages et visibilité.</p><button data-agent="seo">Choisir cet agent ↗</button></article>
           <article class="agent-card"><div class="agent-icon violet">₣</div><h3>Finance</h3><p>Budgets, marges, coûts, prix et prévisions de trésorerie.</p><button data-agent="finance">Choisir cet agent ↗</button></article>
         </div></section>
+        <section class="view" id="view-lab">
+          <div class="section-title"><div><div class="eyebrow">CONTRÔLE DES COMPÉTENCES</div><h2>Laboratoire <em>des agents</em></h2><p>Chaque agent reçoit une épreuve pratique et une note indicative sur 20.</p></div></div>
+          <div class="panel github-panel">
+            <h3>Tester un agent</h3>
+            <p>Choisissez un agent. Il répond à une situation réelle, puis un évaluateur vérifie sa réponse.</p>
+            <label for="labAgent">Agent à évaluer</label>
+            <select id="labAgent">
+              <option value="director">Directeur IA</option><option value="team">Équipe collaborative</option>
+              <option value="developer">Développeur</option><option value="designer">Designer UX/UI</option>
+              <option value="qa">Testeur qualité</option><option value="security">Cybersécurité</option>
+              <option value="business">Business</option><option value="marketing">Marketing</option>
+              <option value="analyst">Analyste</option><option value="research">Recherche</option>
+              <option value="project_manager">Chef de projet</option><option value="automation">Automatisation</option>
+              <option value="support">Support client</option><option value="copywriter">Rédacteur</option>
+              <option value="seo">SEO</option><option value="finance">Finance</option>
+              <option value="general">Assistant général</option>
+            </select>
+            <div class="github-path-row"><button class="gold-button" id="labRunBtn" type="button">Lancer l'épreuve ↗</button><span id="labStatus" class="github-file-meta">Aucun test effectué.</span></div>
+            <div id="labResult" hidden>
+              <div class="stats-grid">
+                <article class="stat-card"><div class="stat-top"><span>Note indicative</span></div><strong id="labScore">—/20</strong><small id="labVerdict">Résultat</small></article>
+              </div>
+              <h3>Épreuve</h3><p id="labTask"></p>
+              <h3>Réponse de l'agent</h3><p id="labAnswer" style="white-space:pre-wrap"></p>
+              <h3>Points réussis</h3><ul id="labStrengths"></ul>
+              <h3>À améliorer</h3><ul id="labGaps"></ul>
+              <p id="labAdvice"></p><small id="labMethod"></small>
+            </div>
+          </div>
+        </section>
         <section class="view" id="view-missions"><div class="section-title"><div><div class="eyebrow">ORGANISATION</div><h2>Mes <em>missions</em></h2><p>Les objectifs que vous avez confiés à NDIAYE AI.</p></div><button class="gold-button" data-go="chat">+ Nouvelle mission</button></div><div class="panel table-panel" id="missionList"><div class="empty-state"><span>▤</span><b>Aucune mission créée</b><small>Commencez une conversation pour définir votre première mission.</small></div></div></section>
         <section class="view" id="view-approvals"><div class="section-title"><div><div class="eyebrow">VOTRE CONTRÔLE</div><h2>Centre d'<em>approbation</em></h2><p>Aucune action sensible ne doit être exécutée sans votre accord.</p></div></div><div class="panel table-panel" id="approvalList"><div class="empty-state"><span>✓</span><b>Tout est sous contrôle</b><small>Les demandes nécessitant votre validation apparaîtront ici.</small></div></div></section>
         <section class="view" id="view-history"><div class="section-title"><div><div class="eyebrow">TRANSPARENCE</div><h2>Journal d'<em>activité</em></h2><p>Retrouvez les événements de votre espace.</p></div></div><div class="panel table-panel" id="historyList"><div class="empty-state"><span>◷</span><b>Historique vide</b><small>Vos activités apparaîtront ici.</small></div></div></section>

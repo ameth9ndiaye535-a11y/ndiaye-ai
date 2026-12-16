@@ -83,13 +83,21 @@ class NDIAYEAILiveTests(unittest.TestCase):
             "https://ameth9ndiaye535-a11y.github.io",
         )
 
-    def test_12_chat_requires_authentication(self):
-        status, _, _ = request(API + "/api/chat", method="POST", body={"messages": []})
-        self.assertEqual(status, 401)
+    def test_12_chat_requires_authentication_and_enforces_rate_limit(self):
+        statuses = [
+            request(API + "/api/chat", method="POST", body={"messages": []})[0]
+            for _ in range(21)
+        ]
+        self.assertTrue(all(status == 401 for status in statuses[:20]), statuses)
+        self.assertEqual(statuses[20], 429)
 
-    def test_13_agent_test_requires_authentication(self):
-        status, _, _ = request(API + "/api/agents/test", method="POST", body={})
-        self.assertEqual(status, 401)
+    def test_13_oversized_api_request_returns_413(self):
+        status, _, _ = request(
+            API + "/api/chat",
+            method="POST",
+            body={"large": "x" * (1024 * 1024 + 10)},
+        )
+        self.assertEqual(status, 413)
 
     def test_14_github_status_requires_authentication(self):
         status, _, _ = request(API + "/api/github/status")

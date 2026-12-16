@@ -347,7 +347,7 @@ def generate_website_proposal():
                 + "Respecte les autres fichiers : HTML référence style.css et app.js; CSS cible les classes et IDs HTML; JS cible les éléments HTML. "
                 + "Ne fabrique pas de coordonnées, prix, avis, témoignages ou informations absentes. "
                 + "Conserve les éléments utiles du fichier existant ci-dessous, en les améliorant si nécessaire. "
-                + "Réponds uniquement avec un objet JSON valide de la forme {\\"content\\":\\"contenu intégral du fichier\\"}. "
+                + 'Réponds uniquement avec un objet JSON valide de la forme {"content":"contenu intégral du fichier"}. '
                 + "Pas de Markdown, pas de balises de code, pas de texte hors JSON. Le contenu doit être complet, pas un extrait."
                 + "\nFICHIER EXISTANT (peut être vide) :\n" + previous[:1200]
             )

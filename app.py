@@ -296,8 +296,8 @@ def generate_website_proposal():
         return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
     payload = request.get_json(silent=True) or {}
     task, repository = payload.get("task", ""), payload.get("repository", "")
-    if not isinstance(task, str) or not task.strip() or len(task) > 5000:
-        return jsonify({"error": "Décrivez une mission de 1 à 5 000 caractères."}), 400
+    if not isinstance(task, str) or not task.strip() or len(task) > 2500:
+        return jsonify({"error": "Décrivez une mission de 1 à 2 500 caractères."}), 400
     if not isinstance(repository, str) or repository.count("/") != 1 or len(repository) > 200:
         return jsonify({"error": "Choisissez un dépôt GitHub valide."}), 400
     headers = github_headers()
@@ -316,7 +316,7 @@ def generate_website_proposal():
                 headers=headers, params={"ref": repo_info.get("default_branch", "main")}, timeout=12)
             if current.status_code == 200:
                 import base64
-                existing[filename] = base64.b64decode(current.json().get("content", "")).decode("utf-8", errors="replace")[:6500]
+                existing[filename] = base64.b64decode(current.json().get("content", "")).decode("utf-8", errors="replace")[:2200]
         except (requests.RequestException, ValueError):
             pass
     system_prompt = (
@@ -337,7 +337,7 @@ def generate_website_proposal():
             headers={"Authorization": "Bearer " + groq_key, "Content-Type": "application/json"},
             json={"model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
                   "messages":[{"role":"system","content":system_prompt},{"role":"user","content":user_prompt}],
-                  "temperature":0.2,"max_completion_tokens":6500,"response_format":{"type":"json_object"}}, timeout=100)
+                  "temperature":0.2,"max_completion_tokens":4500,"response_format":{"type":"json_object"}}, timeout=100)
         try:
             body = response.json()
         except ValueError:

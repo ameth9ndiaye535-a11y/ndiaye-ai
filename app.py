@@ -39,7 +39,7 @@ def api_root():
 
 @app.get("/healthz")
 def healthz():
-    return jsonify({"status": "ok", "service": "NDIAYE AI API"})
+    return jsonify({"status": "ok", "service": "NDIAYE AI API", "rate_limit": True, "max_request_bytes": app.config["MAX_CONTENT_LENGTH"]})
 
 @app.post("/api/chat")
 @limiter.limit("20 per minute")

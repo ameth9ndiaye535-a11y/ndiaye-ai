@@ -85,6 +85,34 @@ $("#labRunBtn").addEventListener("click",async()=>{
  }catch(error){$("#labStatus").textContent=error.message;toast(error.message)}
  finally{btn.disabled=false;btn.textContent="Lancer l'épreuve ↗"}
 });
+
+$("#orchestrationRunBtn").addEventListener("click",async()=>{
+ const mission=$("#orchestrationMission").value.trim(),btn=$("#orchestrationRunBtn"),status=$("#orchestrationStatus"),output=$("#orchestrationResult");
+ if(!mission){toast("Décris la mission avant de lancer l'équipe.");return}
+ btn.disabled=true;btn.textContent="Équipe au travail…";status.textContent="Le COO prépare le plan, puis les spécialistes et le QA interviennent.";
+ output.hidden=true;output.innerHTML="";
+ try{
+  const result=await agentApi("/api/agents/orchestrate",{mission});
+  const heading=document.createElement("h3");
+  heading.textContent=result.approved?"QA validé — prêt pour revue humaine":"Livraison bloquée par le QA";
+  const summary=document.createElement("p");
+  summary.textContent=result.approved?"Les contrôles IA n'ont pas signalé de défaut bloquant ou majeur. Une validation humaine reste nécessaire.":"Le contrôle qualité a relevé des défauts ou n'a pas autorisé la livraison.";
+  const history=document.createElement("ol");
+  (result.history||[]).forEach(item=>{const li=document.createElement("li");li.textContent=[item.stage,item.role,item.status].filter(Boolean).join(" — ");history.append(li)});
+  const qa=document.createElement("pre");qa.className="github-file-content";qa.textContent=JSON.stringify(result.qa||{},null,2);
+  const plan=document.createElement("pre");plan.className="github-file-content";plan.textContent=JSON.stringify(result.plan||{},null,2);
+  const work=document.createElement("pre");work.className="github-file-content";work.textContent=JSON.stringify(result.deliverables||[],null,2);
+  output.append(heading,summary,document.createElement("h4"),history);
+  const qaTitle=document.createElement("h4");qaTitle.textContent="Rapport QA";output.append(qaTitle,qa);
+  const planTitle=document.createElement("h4");planTitle.textContent="Plan du COO";output.append(planTitle,plan);
+  const workTitle=document.createElement("h4");workTitle.textContent="Livrables des spécialistes";output.append(workTitle,work);
+  if(result.correction){const correctionTitle=document.createElement("h4");correctionTitle.textContent="Correction proposée";const correction=document.createElement("pre");correction.className="github-file-content";correction.textContent=result.correction;output.append(correctionTitle,correction)}
+  const notice=document.createElement("p");notice.textContent=result.notice||"";output.append(notice);
+  output.hidden=false;status.textContent=result.approved?"Mission terminée — revue humaine requise.":"Mission terminée — livraison bloquée.";
+ }catch(error){status.textContent=error.message;toast(error.message)}
+ finally{btn.disabled=false;btn.textContent="Lancer l'équipe supervisée ↗"}
+});
+
 async function agentApi(path,body){const response=await fetch(API_BASE+path,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify(body)});const data=await responseJson(response);if(!response.ok)throw new Error(data.error||"Exécution impossible (HTTP "+response.status+").");return data}
 function showAgentPreview(data){
  agentProposal=data;$("#agentProposal").hidden=false;$("#agentBranchResult").hidden=true;

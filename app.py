@@ -20,6 +20,8 @@ def healthz():
 
 @app.post("/api/chat")
 def chat():
+    if not authenticated_user():
+        return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
         return jsonify({

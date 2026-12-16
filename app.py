@@ -553,7 +553,7 @@ def orchestrate_mission():
             "{\"verdict\":\"PASS ou REWORK\",\"blocking_issues\":[\"...\"],\"major_issues\":[\"...\"],\"minor_issues\":[\"...\"]}. "
             "\nMISSION : " + mission.strip() + "\nCRITÈRES : " + json.dumps(criteria, ensure_ascii=False) +
             "\nLIVRABLES : " + json.dumps(deliverables, ensure_ascii=False),
-            550, json_mode=True
+            1100, json_mode=True
         )
         qa = _orchestration_json(qa_raw)
         if not isinstance(qa, dict) or qa.get("verdict") not in ("PASS", "REWORK"):

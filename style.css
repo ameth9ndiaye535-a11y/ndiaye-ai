@@ -92,3 +92,11 @@ body{
     align-items:flex-start;
   }
 }
+
+
+/* Final layout fallback: keep the document itself scrollable. */
+html,body{height:auto;min-height:100%;overflow-x:hidden;overflow-y:auto}
+body{position:relative}
+.app-shell{height:auto;min-height:100vh;overflow:visible}
+.main{height:auto;min-height:100vh;overflow:visible}
+.content{height:auto;min-height:0;overflow:visible}

@@ -41,20 +41,20 @@ function addMessage(text,who){
  const avatar=document.createElement("div");avatar.className="mini-avatar";avatar.textContent=who==="assistant"?"N":"A";
  const bubble=document.createElement("div");bubble.className="bubble";
  const addInline=(parent,line)=>{
-  const parts=line.split(/(\\*\\*[^*]+\\*\\*)/g);
+  const parts=line.split(/(\*\*[^*]+\*\*)/g);
   parts.forEach(part=>{if(part.startsWith("**")&&part.endsWith("**")){const strong=document.createElement("strong");strong.textContent=part.slice(2,-2);parent.append(strong)}else parent.append(document.createTextNode(part))});
  };
  let list=null;
- text.split(/\\r?\\n/).forEach(line=>{
+ text.split(/\r?\n/).forEach(line=>{
   const trimmed=line.trim();
   if(!trimmed){list=null;return}
-  if(/^[-•]\\s+/.test(trimmed)){
+  if(/^[-•]\s+/.test(trimmed)){
    if(!list){list=document.createElement("ul");bubble.append(list)}
-   const li=document.createElement("li");addInline(li,trimmed.replace(/^[-•]\\s+/,""));list.append(li);return;
+   const li=document.createElement("li");addInline(li,trimmed.replace(/^[-•]\s+/,""));list.append(li);return;
   }
   list=null;
-  if(/^#{1,3}\\s+/.test(trimmed)){
-   const h=document.createElement("h4");addInline(h,trimmed.replace(/^#{1,3}\\s+/,""));bubble.append(h);return;
+  if(/^#{1,3}\s+/.test(trimmed)){
+   const h=document.createElement("h4");addInline(h,trimmed.replace(/^#{1,3}\s+/,""));bubble.append(h);return;
   }
   const p=document.createElement("p");addInline(p,trimmed);bubble.append(p);
  });

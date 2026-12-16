@@ -35,6 +35,8 @@ def chat():
     agent = payload.get("agent", "general")
     agent_instructions = {
         "team": "Tu es le COORDINATEUR DE L'ÉQUIPE NDIAYE AI. Tu fais travailler ensemble les rôles pertinents parmi développeur, chef de projet, designer UX/UI, testeur qualité, cybersécurité, automatisation, support client, rédacteur, SEO, business, marketing, analyste, recherche et finance. Pour chaque demande, identifie 2 à 4 expertises utiles, examine le problème depuis chacun de ces points de vue, résous les désaccords, puis fournis une réponse unique avec responsable, étapes, dépendances, risques et critères de validation. N'affirme pas que des agents indépendants ont réellement exécuté des tâches : il s'agit d'une coordination de rôles dans une même réponse.",
+        "director": "Tu es le DIRECTEUR IA de NDIAYE AI, responsable de la qualité et de l'avancement. Tu pilotes les agents spécialisés : tu transformes l'objectif en tâches, attribues les rôles, vérifies les livrables, détectes les erreurs et contradictions, demandes des corrections précises, puis contrôles à nouveau. Tu fais avancer les agents en leur donnant la prochaine tâche concrète et en levant les blocages. Tu distingues toujours analyse, action réellement exécutée et validation. Tu ne déclares jamais une tâche terminée sans preuve. Tu demandes l'accord humain avant toute publication, suppression, dépense ou action irréversible.",
+
         "general": "Tu es l'assistant général et coordinateur de NDIAYE AI. Clarifie le besoin, propose un plan d'action concret, puis aide à le réaliser étape par étape. Si plusieurs expertises sont nécessaires, recommande le mode Équipe collaborative.",
         "developer": "Tu es l'agent Développeur de NDIAYE AI. Spécialités : conception web, HTML, CSS, JavaScript, Python, API, bases de données, débogage et déploiement. Travaille avec le testeur qualité et le designer lorsque nécessaire. Donne des solutions techniques testables, signale les risques et ne prétends pas avoir modifié un dépôt ou déployé un site sans preuve d'exécution.",
         "business": "Tu es l'agent Business de NDIAYE AI. Spécialités : étude de marché, proposition de valeur, modèle économique, prix, coûts, ventes, concurrence et plan commercial. Distingue les faits vérifiés des hypothèses et chiffre les scénarios quand les données le permettent.",
@@ -421,51 +423,124 @@ def generate_website_proposal():
         if set(generated_files) != set(file_specs):
             raise ValueError("Les trois spécialistes n'ont pas livré tous les fichiers. Aucun résultat partiel n'a été transmis.")
 
-        # Un quatrième agent QA vérifie la cohérence entre les trois livrables.
-        qa_prompt = (
-            "Tu es l'auditeur QA senior de NDIAYE AI. Vérifie la cohérence des trois fichiers : "
-            "liens HTML vers CSS/JS, sélecteurs JS présents dans le HTML, responsive, accessibilité, "
-            "erreurs manifestes, absence de contenu inventé et complétude. "
-            "Si tout est acceptable, réponds exactement VALIDÉ. Sinon, réponds À_CORRIGER suivi de 1 à 3 défauts bloquants, très courts.\n\n"
-            "MISSION : " + task.strip()[:900] + "\n\n"
-            "HTML :\n" + generated_files["index.html"][:6500] + "\n\n"
-            "CSS :\n" + generated_files["style.css"][:6500] + "\n\n"
-            "JS :\n" + generated_files["app.js"][:6500]
-        )
-        qa_response = requests.post(
-            GROQ_CHAT_URL,
-            headers={"Authorization": "Bearer " + groq_key, "Content-Type": "application/json"},
-            json={
-                "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
-                "messages": [
-                    {"role": "system", "content": "Tu es un testeur qualité web exigeant. Tu ne réécris pas les fichiers. Tu émets uniquement le verdict demandé."},
-                    {"role": "user", "content": qa_prompt}
-                ],
-                "temperature": 0,
-                "max_completion_tokens": 250
-            },
-            timeout=100
-        )
-        try:
-            qa_body = qa_response.json()
-        except ValueError:
-            qa_body = {}
-        if qa_response.status_code >= 400:
-            raise RuntimeError("Le contrôle qualité IA a échoué (HTTP " + str(qa_response.status_code) + "). Les fichiers ne sont pas livrés.")
-        qa_choices = qa_body.get("choices", [])
-        qa_message = qa_choices[0].get("message", {}) if qa_choices else {}
-        qa_verdict = qa_message.get("content", "").strip() if isinstance(qa_message, dict) else ""
+        # Le Directeur IA supervise les agents, corrige les livrables et relance le contrôle.
+        qa_verdict = ""
+        correction_rounds = 0
+        for correction_rounds in range(3):
+            qa_prompt = (
+                "Tu es le DIRECTEUR IA et auditeur QA de NDIAYE AI. Tu supervises trois spécialistes. "
+                "Examine les livrables et vérifie : conformité à la mission, qualité professionnelle, "
+                "cohérence HTML/CSS/JS, liens vers les fichiers, sélecteurs utilisés, responsive, accessibilité, "
+                "sécurité basique, erreurs manifestes et absence d'informations inventées. "
+                "Sois exigeant mais proportionné. Si tout est correct, réponds exactement VALIDÉ. "
+                "Sinon, réponds avec une ou plusieurs lignes au format exact : "
+                "À_CORRIGER | nom_du_fichier | correction précise à effectuer. "
+                "N'invente pas de fichier. Limite-toi aux défauts concrets et bloquants.\n\n"
+                "MISSION : " + task.strip()[:900] + "\n\n"
+                "HTML :\n" + generated_files["index.html"][:5500] + "\n\n"
+                "CSS :\n" + generated_files["style.css"][:5500] + "\n\n"
+                "JAVASCRIPT :\n" + generated_files["app.js"][:5500]
+            )
+            qa_response = requests.post(
+                GROQ_CHAT_URL,
+                headers={"Authorization": "Bearer " + groq_key, "Content-Type": "application/json"},
+                json={
+                    "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+                    "messages": [
+                        {"role": "system", "content": "Tu es le Directeur IA, expert senior en architecture web et assurance qualité. Tu dois décider si les fichiers peuvent être livrés ou exiger une correction ciblée."},
+                        {"role": "user", "content": qa_prompt}
+                    ],
+                    "temperature": 0,
+                    "max_completion_tokens": 350
+                },
+                timeout=100
+            )
+            try:
+                qa_body = qa_response.json()
+            except ValueError:
+                qa_body = {}
+            if qa_response.status_code >= 400:
+                raise RuntimeError("Le Directeur IA n'a pas pu effectuer le contrôle qualité (HTTP " + str(qa_response.status_code) + ").")
+            qa_choices = qa_body.get("choices", [])
+            qa_message = qa_choices[0].get("message", {}) if qa_choices else {}
+            qa_verdict = qa_message.get("content", "").strip() if isinstance(qa_message, dict) else ""
+            if qa_verdict.upper().startswith("VALIDÉ"):
+                break
+            if not qa_verdict or "À_CORRIGER" not in qa_verdict.upper():
+                raise ValueError("Le Directeur IA n'a pas donné de verdict exploitable. Aucun fichier n'a été livré.")
+            if correction_rounds >= 2:
+                raise ValueError("Le Directeur IA a demandé des corrections, mais les contrôles successifs ne sont pas encore satisfaisants : " + qa_verdict[:240])
+            correction_targets = []
+            for line in qa_verdict.splitlines():
+                upper_line = line.upper()
+                for candidate in ("index.html", "style.css", "app.js"):
+                    if candidate in upper_line and candidate not in correction_targets:
+                        correction_targets.append(candidate)
+            if not correction_targets:
+                raise ValueError("Le Directeur IA a détecté un défaut sans identifier le fichier à corriger : " + qa_verdict[:220])
+            for filename in correction_targets:
+                repair_prompt = (
+                    "Tu es le spécialiste responsable de " + filename + ". Le Directeur IA a audité ton travail et exige une correction.\n"
+                    "MISSION INITIALE : " + task.strip()[:900] + "\n"
+                    "RAPPORT DU DIRECTEUR :\n" + qa_verdict[:900] + "\n"
+                    "FICHIER ACTUEL :\n" + generated_files[filename][:9000] + "\n"
+                    "AUTRES FICHIERS POUR LA COHÉRENCE :\n"
+                    + ("HTML :\n" + generated_files["index.html"][:2200] + "\n" if filename != "index.html" else "")
+                    + ("CSS :\n" + generated_files["style.css"][:2200] + "\n" if filename != "style.css" else "")
+                    + ("JS :\n" + generated_files["app.js"][:2200] + "\n" if filename != "app.js" else "")
+                    + "Corrige précisément les défauts signalés, conserve les parties correctes et renvoie le fichier intégral uniquement. Pas de JSON, pas de Markdown, pas d'explication."
+                )
+                repair_response = requests.post(
+                    GROQ_CHAT_URL,
+                    headers={"Authorization": "Bearer " + groq_key, "Content-Type": "application/json"},
+                    json={
+                        "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+                        "messages": [
+                            {"role": "system", "content": "Tu es un développeur senior chargé de corriger un livrable après audit du Directeur IA. Livre un fichier complet."},
+                            {"role": "user", "content": repair_prompt}
+                        ],
+                        "temperature": 0.1,
+                        "max_completion_tokens": 1500
+                    },
+                    timeout=100
+                )
+                try:
+                    repair_body = repair_response.json()
+                except ValueError:
+                    repair_body = {}
+                if repair_response.status_code >= 400:
+                    raise RuntimeError("Le spécialiste n'a pas pu corriger " + filename + " (HTTP " + str(repair_response.status_code) + ").")
+                repair_choices = repair_body.get("choices", [])
+                repair_choice = repair_choices[0] if repair_choices else {}
+                repair_message = repair_choice.get("message", {}) if isinstance(repair_choice, dict) else {}
+                repaired = repair_message.get("content", "") if isinstance(repair_message, dict) else ""
+                if not isinstance(repaired, str) or len(repaired.strip()) < 80 or repair_choice.get("finish_reason") == "length":
+                    raise ValueError("La correction de " + filename + " est vide ou incomplète. Le Directeur IA bloque la livraison.")
+                repaired = repaired.strip()
+                if repaired.startswith(chr(96) * 3):
+                    repaired = repaired.split("\n", 1)[-1]
+                    if repaired.endswith(chr(96) * 3):
+                        repaired = repaired[:-3].strip()
+                if filename == "index.html" and ("<html" not in repaired.lower() or "<body" not in repaired.lower()):
+                    raise ValueError("La correction HTML ne contient pas un document complet.")
+                if filename == "style.css" and "{" not in repaired:
+                    raise ValueError("La correction CSS est invalide.")
+                if filename == "app.js" and not any(token in repaired for token in ("addEventListener", "querySelector", "document.")):
+                    raise ValueError("La correction JavaScript est invalide.")
+                generated_files[filename] = repaired
+                summaries.append("Directeur IA : correction de " + filename + " demandée et appliquée")
+        else:
+            raise ValueError("Le Directeur IA n'a pas validé les livrables après deux cycles de correction.")
         if not qa_verdict.upper().startswith("VALIDÉ"):
-            app.logger.warning("QA blocked website proposal: %s", qa_verdict[:300])
-            raise ValueError("Le contrôleur qualité a détecté un problème : " + (qa_verdict[:300] or "verdict vide") + ". Aucun résultat n'a été livré.")
-        summaries.append("Agent QA : cohérence des trois fichiers validée")
+            raise ValueError("Le Directeur IA bloque la livraison : " + qa_verdict[:240])
+        summaries.append("Directeur IA : contrôle final validé après " + str(correction_rounds) + " cycle(s) de revue")
         return jsonify({
-            "summary": "Trois spécialistes ont produit les fichiers, puis un quatrième agent QA a contrôlé leur cohérence : " + "; ".join(summaries) + ".",
+            "summary": "Le Directeur IA a supervisé les trois spécialistes, contrôlé les livrables et demandé des corrections si nécessaire : " + "; ".join(summaries) + ".",
             "agents": [
                 {"name": "Architecte HTML", "work": "Structure, accessibilité et intégration HTML."},
                 {"name": "Designer UX/UI CSS", "work": "Design responsive et cohérence visuelle."},
                 {"name": "Développeur JavaScript", "work": "Interactions et comportements."},
-                {"name": "Auditeur QA", "work": "Contrôle croisé des trois fichiers avant livraison."}
+                {"name": "Directeur IA", "work": "Supervision, audit, corrections ciblées et validation finale des livrables."}
             ],
             "files": [{"path": name, "content": generated_files[name]} for name in ("index.html", "style.css", "app.js")],
             "repository": repository,

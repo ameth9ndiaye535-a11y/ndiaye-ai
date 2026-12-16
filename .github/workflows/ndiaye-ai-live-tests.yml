@@ -38,7 +38,7 @@ jobs:
           checks = [
               ("https://ameth9ndiaye535-a11y.github.io/ndiaye-ai/app.js", b"signupMode", False),
               ("https://ameth9ndiaye535-a11y.github.io/ndiaye-ai/style.css", b"prefers-reduced-motion", True),
-              ("https://ndiaye-ai-api.onrender.com/healthz", b'"status":"ok"', True),
+              ("https://ndiaye-ai-api.onrender.com/healthz", b'"rate_limit":true', True),
           ]
           deadline = time.time() + 300
           last_error = "deployment not ready"

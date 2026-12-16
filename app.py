@@ -337,15 +337,37 @@ def generate_website_proposal():
             headers={"Authorization": "Bearer " + groq_key, "Content-Type": "application/json"},
             json={"model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
                   "messages":[{"role":"system","content":system_prompt},{"role":"user","content":user_prompt}],
-                  "temperature":0.25,"max_completion_tokens":6500}, timeout=100)
-        body = response.json()
+                  "temperature":0.2,"max_completion_tokens":6500,"response_format":{"type":"json_object"}}, timeout=100)
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
         if response.status_code >= 400:
-            raise RuntimeError("Le moteur IA a refusé la génération. Vérifiez les crédits ou limites Groq.")
-        raw = body.get("choices",[{}])[0].get("message",{}).get("content","")
+            provider_error = body.get("error", {}) if isinstance(body, dict) else {}
+            provider_message = provider_error.get("message", "") if isinstance(provider_error, dict) else ""
+            app.logger.warning("Groq website generation HTTP %s: %s", response.status_code, str(provider_message)[:240])
+            if response.status_code == 429:
+                raise RuntimeError("Limite Groq atteinte (HTTP 429). Attendez le renouvellement du quota ou vérifiez la page Limits de Groq.")
+            if response.status_code in (401, 403):
+                raise RuntimeError("Groq refuse la clé API ou son accès (HTTP " + str(response.status_code) + "). Vérifiez la clé GROQ_API_KEY sur Render.")
+            raise RuntimeError("Groq a refusé la génération (HTTP " + str(response.status_code) + "). " + (str(provider_message)[:180] or "Consultez les limites et l'état du compte Groq."))
+        choices = body.get("choices", []) if isinstance(body, dict) else []
+        choice = choices[0] if choices else {}
+        message = choice.get("message", {}) if isinstance(choice, dict) else {}
+        raw = message.get("content", "") if isinstance(message, dict) else ""
+        if not isinstance(raw, str) or not raw.strip():
+            refusal = message.get("refusal", "") if isinstance(message, dict) else ""
+            finish = choice.get("finish_reason", "inconnu") if isinstance(choice, dict) else "inconnu"
+            raise ValueError("Réponse Groq vide ou refusée. " + (str(refusal)[:160] if refusal else "Fin de réponse : " + str(finish) + "."))
         start, end = raw.find("{"), raw.rfind("}")
         if start < 0 or end <= start:
-            raise ValueError("Le moteur IA n'a pas renvoyé un JSON exploitable.")
-        generated = json.loads(raw[start:end+1])
+            raise ValueError("Groq n'a pas renvoyé le JSON demandé. Réessayez avec une mission plus courte.")
+        try:
+            generated = json.loads(raw[start:end+1])
+        except json.JSONDecodeError as parse_error:
+            finish = choice.get("finish_reason", "inconnu") if isinstance(choice, dict) else "inconnu"
+            app.logger.warning("Groq returned invalid website JSON (finish_reason=%s, chars=%s)", finish, len(raw))
+            raise ValueError("La réponse de Groq est incomplète ou mal formée (fin : " + str(finish) + "). Réduisez la mission ou réessayez.") from parse_error
         normalized = {}
         for item in generated.get("files", []):
             if isinstance(item, dict) and item.get("path") in ("index.html","style.css","app.js") and isinstance(item.get("content"),str) and len(item["content"]) <= 60000:

@@ -101,9 +101,9 @@ class NDIAYEAILiveTests(unittest.TestCase):
         status, _, _ = request(API + "/api/github/status")
         self.assertEqual(status, 401)
 
-    def test_15_website_generation_requires_authentication(self):
+    def test_15_commit_proposal_requires_authentication(self):
         status, _, _ = request(
-            API + "/api/agents/generate-website",
+            API + "/api/agents/commit-proposal",
             method="POST",
             body={},
         )

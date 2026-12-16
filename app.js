@@ -185,41 +185,70 @@ $("#agentCommitBtn").addEventListener("click",async()=>{
 
 async function githubRequest(path){
   const response=await fetch(API_BASE+path,{headers:{"Authorization":"Bearer "+session.access_token}});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.error||"Impossible de joindre GitHub.");
+  const data=await responseJson(response);
+  if(!response.ok)throw new Error(data.error||"Impossible de joindre GitHub (HTTP "+response.status+").");
   return data;
 }
-async function loadGitHubWorkspace(){
-  if(githubLoaded)return;
-  $("#githubStatusText").textContent="Vérification de la connexion…";
+function updateGitHubRepoMeta(){
+  const select=$("#githubRepo"),option=select?.selectedOptions?.[0],meta=$("#githubRepoMeta");
+  if(!option||!option.value){if(meta)meta.textContent="Aucun dépôt sélectionné.";return}
+  const branch=option.dataset.defaultBranch||"branche principale inconnue";
+  const visibility=option.dataset.private==="true"?"Dépôt privé":"Dépôt public";
+  const link=document.createElement("a");link.href=option.dataset.url||("https://github.com/"+option.value);link.target="_blank";link.rel="noopener";link.textContent="Ouvrir sur GitHub ↗";
+  meta.textContent=visibility+" · Branche principale : "+branch+" · ";
+  meta.append(link);
+}
+async function loadGitHubWorkspace(force=false){
+  if(githubLoaded&&!force)return;
+  const refresh=$("#githubRefreshBtn");
+  if(refresh){refresh.disabled=true;refresh.textContent="Actualisation…"}
+  $("#githubStatusText").textContent="Vérification du jeton puis chargement des dépôts…";
   $("#githubStatusPill").textContent="Vérification";
   try{
     const status=await githubRequest("/api/github/status");
-    if(!status.connected)throw new Error(status.message||"Jeton GitHub absent.");
-    $("#githubStatusText").textContent="GitHub est connecté. Les agents peuvent proposer des changements sur une branche isolée.";
-    $("#githubStatusPill").textContent="Configuré";
+    if(!status.connected)throw new Error(status.message||"Le jeton GitHub n'est pas valide.");
     const result=await githubRequest("/api/github/repos");
-    const select=$("#githubRepo");select.innerHTML="";
+    const select=$("#githubRepo"),previous=select.value;
+    select.innerHTML="";
     (result.repositories||[]).forEach(repo=>{
-      const option=document.createElement("option");option.value=repo.full_name;option.textContent=repo.full_name+(repo.private?" · privé":"");select.append(option);
+      const option=document.createElement("option");option.value=repo.full_name;
+      option.textContent=repo.full_name+(repo.private?" · privé":"");
+      option.dataset.defaultBranch=repo.default_branch||"";
+      option.dataset.private=String(!!repo.private);
+      option.dataset.url=repo.html_url||"";
+      select.append(option);
     });
-    if(!select.options.length)throw new Error("Aucun dépôt accessible. Vérifiez que le jeton autorise le dépôt souhaité.");
+    if(!select.options.length)throw new Error("Le jeton est valide, mais aucun dépôt n'est accessible. Vérifiez les droits du jeton GitHub.");
+    const preferred="ameth9ndiaye535-a11y/ndiaye-ai";
+    const chosen=[...select.options].find(o=>o.value===previous)
+      ||[...select.options].find(o=>o.value===preferred)||select.options[0];
+    select.value=chosen.value;
     githubLoaded=true;
-    $("#githubFileMeta").textContent=(result.repositories.length)+" dépôt(s) accessible(s).";
+    $("#githubStatusText").textContent="Compte GitHub "+(status.login?"@"+status.login:"authentifié")+" · "+result.repositories.length+" dépôt(s) chargés. Les écritures sont vérifiées au moment de chaque enregistrement.";
+    $("#githubStatusPill").textContent="Authentifié";
+    $("#githubFileMeta").textContent=result.repositories.length+" dépôt(s) accessibles"+(result.truncated?" · liste partielle":"")+".";
+    updateGitHubRepoMeta();
   }catch(error){
+    githubLoaded=false;
     $("#githubStatusText").textContent=error.message;
     $("#githubStatusPill").textContent="À vérifier";
     $("#githubRepo").innerHTML='<option value="">Aucun dépôt disponible</option>';
+    $("#githubRepoMeta").textContent="Vérifiez le jeton GitHub et ses autorisations dans Render.";
+    $("#githubFileMeta").textContent="Chargement des dépôts impossible.";
     toast(error.message);
+  }finally{
+    if(refresh){refresh.disabled=false;refresh.textContent="Actualiser ↻"}
   }
 }
+$("#githubRefreshBtn").addEventListener("click",()=>loadGitHubWorkspace(true));
+$("#githubRepo").addEventListener("change",updateGitHubRepoMeta);
 $("#githubReadBtn").addEventListener("click",async()=>{
   const repo=$("#githubRepo").value,path=$("#githubPath").value.trim();
   if(!repo||!path){toast("Choisissez un dépôt et un fichier.");return}
   const button=$("#githubReadBtn");button.disabled=true;button.textContent="Lecture…";
   try{
-    const data=await githubRequest("/api/github/file?repo="+encodeURIComponent(repo)+"&path="+encodeURIComponent(path));
-    $("#githubFileMeta").textContent=data.repository+" / "+data.path+" · SHA "+data.sha;
+    const selected=$("#githubRepo").selectedOptions[0];const ref=selected?.dataset.defaultBranch||"";\n    const data=await githubRequest("/api/github/file?repo="+encodeURIComponent(repo)+"&path="+encodeURIComponent(path)+(ref?"&ref="+encodeURIComponent(ref):""));
+    $("#githubFileMeta").textContent=data.repository+" / "+data.path+" · Branche "+(ref||"par défaut")+" · SHA "+data.sha;
     $("#githubFileContent").textContent=data.content;
     toast("Fichier chargé en lecture seule.");
   }catch(error){$("#githubFileMeta").textContent="Lecture impossible";$("#githubFileContent").textContent=error.message;toast(error.message)}

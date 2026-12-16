@@ -43,6 +43,40 @@ $("#chatForm").addEventListener("submit",async e=>{e.preventDefault();const inpu
 function render(){const pending=state.approvals.filter(x=>x.status==="pending").length;$("#missionStat").textContent=state.missions.length;$("#pendingStat").textContent=pending;$("#doneStat").textContent=state.done;$("#approvalCount").textContent=pending;const missionList=$("#missionList");missionList.innerHTML="";if(!state.missions.length)missionList.innerHTML='<div class="empty-state"><span>▤</span><b>Aucune mission créée</b><small>Commencez une conversation pour définir votre première mission.</small></div>';state.missions.forEach(m=>{const row=document.createElement("div");row.className="table-row";const info=document.createElement("div"),b=document.createElement("b"),sm=document.createElement("small");b.textContent=m.title;sm.textContent=(m.agent_slug||"Assistant")+" · "+new Date(m.created_at).toLocaleString("fr-FR");info.append(b,document.createElement("br"),sm);const status=document.createElement("span");status.textContent=m.status;row.append(info,status);missionList.append(row)});const approvalList=$("#approvalList");approvalList.innerHTML="";if(!pending)approvalList.innerHTML='<div class="empty-state"><span>✓</span><b>Aucune demande en attente</b><small>Les validations proposées par les futures intégrations apparaîtront ici.</small></div>';state.approvals.filter(a=>a.status==="pending").forEach(a=>{const row=document.createElement("div");row.className="table-row";const info=document.createElement("div"),b=document.createElement("b"),sm=document.createElement("small");b.textContent=a.title;sm.textContent=a.action_type;info.append(b,document.createElement("br"),sm);row.append(info);approvalList.append(row)});const history=$("#historyList"),recent=$("#recentActivity");history.innerHTML="";recent.innerHTML="";const entries=state.missions.map(m=>({title:"Mission créée",detail:m.title,time:m.created_at}));if(!entries.length){history.innerHTML='<div class="empty-state"><span>◷</span><b>Historique vide</b><small>Vos activités apparaîtront ici.</small></div>';recent.innerHTML='<div class="empty-state"><span>◷</span><b>Aucune activité pour le moment</b><small>Vos missions et validations apparaîtront ici.</small></div>'}entries.forEach((h,i)=>{const row=document.createElement("div");row.className="table-row";const left=document.createElement("div"),b=document.createElement("b"),sm=document.createElement("small"),time=document.createElement("span");b.textContent=h.title;sm.textContent=h.detail;time.textContent=new Date(h.time).toLocaleString("fr-FR");left.append(b,document.createElement("br"),sm);row.append(left,time);history.append(row);if(i<3)recent.append(row.cloneNode(true))})}
 
 let githubLoaded=false;
+
+let agentProposal=null;
+async function agentApi(path,body){const response=await fetch(API_BASE+path,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw new Error(data.error||"Exécution impossible.");return data}
+function showAgentPreview(data){
+ agentProposal=data;$("#agentProposal").hidden=false;$("#agentBranchResult").hidden=true;
+ $("#agentProposalSummary").textContent=data.summary||"Proposition générée.";
+ const workers=$("#agentWorkerList");workers.innerHTML="";
+ (data.agents||[]).forEach(a=>{const row=document.createElement("p");row.textContent=(a.name||"Agent")+": "+(a.work||"Contribution réalisée.");workers.append(row)});
+ const previews=$("#agentFilePreviews");previews.innerHTML="";
+ data.files.forEach(file=>{const wrap=document.createElement("details"),summary=document.createElement("summary"),pre=document.createElement("pre");summary.textContent=file.path+" · "+file.content.length+" caractères";pre.textContent=file.content;wrap.append(summary,pre);previews.append(wrap)});
+ $("#agentExecutionStatus").textContent="Proposition prête : vérifiez les fichiers avant enregistrement.";
+}
+$("#agentGenerateBtn").addEventListener("click",async()=>{
+ const task=$("#agentTask").value.trim(),repository=$("#githubRepo").value;
+ if(!repository){toast("Choisissez d'abord un dépôt GitHub.");return}if(!task){toast("Décrivez la tâche à exécuter.");return}
+ const btn=$("#agentGenerateBtn");btn.disabled=true;btn.textContent="Agents au travail…";$("#agentExecutionStatus").textContent="Développeur, designer et testeur mobilisés…";
+ try{showAgentPreview(await agentApi("/api/agents/generate-website",{task,repository}));toast("Proposition générée. Vérifiez les fichiers.")}
+ catch(error){$("#agentExecutionStatus").textContent=error.message;toast(error.message)}
+ finally{btn.disabled=false;btn.textContent="Générer les fichiers ↗"}
+});
+$("#agentCommitBtn").addEventListener("click",async()=>{
+ if(!agentProposal)return;const btn=$("#agentCommitBtn");btn.disabled=true;btn.textContent="Enregistrement…";
+ try{
+  const result=await agentApi("/api/agents/commit-proposal",{repository:agentProposal.repository,base_branch:agentProposal.base_branch,files:agentProposal.files});
+  const panel=$("#agentBranchResult");panel.hidden=false;panel.innerHTML="";
+  const msg=document.createElement("p");msg.textContent=result.message;
+  const link=document.createElement("a");link.href=result.compare_url;link.target="_blank";link.rel="noopener";link.textContent="Voir les changements sur GitHub ↗";
+  const pr=document.createElement("button");pr.className="gold-button";pr.type="button";pr.textContent="Ouvrir une demande de revue (brouillon)";
+  pr.addEventListener("click",async()=>{pr.disabled=true;pr.textContent="Ouverture…";try{const data=await agentApi("/api/agents/open-draft-pr",{repository:result.repository,branch:result.branch,base_branch:result.base_branch});const a=document.createElement("a");a.href=data.url;a.target="_blank";a.rel="noopener";a.textContent="Ouvrir la demande de revue #"+data.number+" ↗";panel.append(a);pr.remove()}catch(error){toast(error.message);pr.disabled=false;pr.textContent="Réessayer"}});
+  panel.append(msg,link,document.createElement("br"),pr);$("#agentExecutionStatus").textContent="Fichiers enregistrés sur une branche isolée.";toast("Branche créée. Rien n'a été fusionné.");
+ }catch(error){$("#agentExecutionStatus").textContent=error.message;toast(error.message)}
+ finally{btn.disabled=false;btn.textContent="Créer la branche et enregistrer les fichiers"}
+});
+
 async function githubRequest(path){
   const response=await fetch(API_BASE+path,{headers:{"Authorization":"Bearer "+session.access_token}});
   const data=await response.json();
@@ -56,7 +90,7 @@ async function loadGitHubWorkspace(){
   try{
     const status=await githubRequest("/api/github/status");
     if(!status.connected)throw new Error(status.message||"Jeton GitHub absent.");
-    $("#githubStatusText").textContent="Le serveur NDIAYE AI possède un jeton GitHub configuré. Accès en lecture seule.";
+    $("#githubStatusText").textContent="GitHub est connecté. Les agents peuvent proposer des changements sur une branche isolée.";
     $("#githubStatusPill").textContent="Configuré";
     const result=await githubRequest("/api/github/repos");
     const select=$("#githubRepo");select.innerHTML="";

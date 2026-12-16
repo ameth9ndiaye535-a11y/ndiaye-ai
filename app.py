@@ -291,6 +291,7 @@ def test_agent():
                 grade = {"score": provisional_score, "verdict": "À améliorer",
                          "points_forts": [], "lacunes": ["Le correcteur n'a pas renvoyé son rapport structuré."],
                          "conseil": "Relancer le test pour obtenir une évaluation complète."}
+                evaluation_fallback = True
             else:
                 grade = {"score": 10, "verdict": "À améliorer", "points_forts": [],
                          "lacunes": ["Le correcteur automatique n'a pas fourni de note lisible."],

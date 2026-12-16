@@ -298,3 +298,51 @@ def test_github_status_rejects_invalid_token(monkeypatch):
         response = test_client.get("/api/github/status")
     assert response.status_code == 502
     assert response.get_json()["connected"] is False
+
+
+def test_orchestration_call_disables_tools_and_enables_json_mode(monkeypatch):
+    captured = {}
+
+    class FakeResponse:
+        status_code = 200
+        @staticmethod
+        def json():
+            return {"choices": [{"message": {"content": '{"ok":true}'}, "finish_reason": "stop"}]}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured["body"] = kwargs["json"]
+        return FakeResponse()
+
+    monkeypatch.setattr(app_module.requests, "post", fake_post)
+    result = app_module._orchestration_call(
+        "test-key", "openai/gpt-oss-20b",
+        "Tu es COO.", "Planifie la mission.", 300, json_mode=True
+    )
+    assert result == '{"ok":true}'
+    assert captured["body"]["tool_choice"] == "none"
+    assert captured["body"]["response_format"] == {"type": "json_object"}
+    assert "MODE TEXTE UNIQUEMENT" in captured["body"]["messages"][0]["content"]
+
+
+def test_orchestration_call_uses_text_only_mode_for_specialists(monkeypatch):
+    captured = {}
+
+    class FakeResponse:
+        status_code = 200
+        @staticmethod
+        def json():
+            return {"choices": [{"message": {"content": "Livrable concret."}, "finish_reason": "stop"}]}
+
+    def fake_post(url, **kwargs):
+        captured["body"] = kwargs["json"]
+        return FakeResponse()
+
+    monkeypatch.setattr(app_module.requests, "post", fake_post)
+    result = app_module._orchestration_call(
+        "test-key", "openai/gpt-oss-20b", "Tu es développeur.",
+        "Réalise le travail.", 300
+    )
+    assert result == "Livrable concret."
+    assert captured["body"]["tool_choice"] == "none"
+    assert "response_format" not in captured["body"]

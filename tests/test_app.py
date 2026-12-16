@@ -69,3 +69,49 @@ def test_api_cors_allows_the_published_frontend(client):
 def test_api_cors_rejects_untrusted_origin(client):
     response = client.options("/api/chat", headers={"Origin": "https://example.invalid", "Access-Control-Request-Method": "POST"})
     assert response.headers.get("Access-Control-Allow-Origin") != "https://example.invalid"
+
+
+
+def test_website_generation_rejects_missing_admin_session(client):
+    response = client.post("/api/agents/generate-website", json={})
+    assert response.status_code == 401
+
+
+def test_commit_proposal_rejects_missing_admin_session(client):
+    response = client.post("/api/agents/commit-proposal", json={})
+    assert response.status_code == 401
+
+
+def test_open_draft_pr_rejects_missing_admin_session(client):
+    response = client.post("/api/agents/open-draft-pr", json={})
+    assert response.status_code == 401
+
+
+def test_website_generation_validates_task_before_external_calls(monkeypatch):
+    monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})
+    monkeypatch.setattr(app_module, "github_headers", lambda: {"Authorization": "Bearer test"})
+    monkeypatch.setattr(app_module, "github_repo_accessible", lambda headers, repository: {"default_branch": "main"})
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        response = test_client.post(
+            "/api/agents/generate-website",
+            json={"task": "", "repository": "owner/repo"},
+        )
+    assert response.status_code == 400
+    assert "mission" in response.get_json()["error"].lower()
+
+
+def test_commit_proposal_rejects_incomplete_file_set_after_auth(monkeypatch):
+    monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        response = test_client.post(
+            "/api/agents/commit-proposal",
+            json={
+                "repository": "owner/repo",
+                "base_branch": "main",
+                "files": [{"path": "index.html", "content": "<html><body>ok</body></html>"}],
+            },
+        )
+    assert response.status_code == 400
+    assert "exactement trois fichiers" in response.get_json()["error"]

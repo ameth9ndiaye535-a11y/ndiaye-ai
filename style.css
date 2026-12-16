@@ -15,3 +15,15 @@
 .auth-foot{display:block;color:#716c61;font-size:9px;line-height:1.6;margin-top:18px;text-align:center}
 .logout-btn{margin-left:auto;border:1px solid #4a3d29;background:#19150f;color:#d9bf87;border-radius:5px;padding:6px 8px;font-size:9px}
 @media(max-width:500px){.auth-card{padding:25px 20px}}
+
+.github-panel{padding:22px;margin-top:20px}
+.github-status-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.github-status-row h3{margin:0 0 5px;font-size:15px}.github-status-row p{margin:0;color:var(--muted);font-size:11px;line-height:1.5}
+.github-pill{font-size:9px;letter-spacing:1px;text-transform:uppercase;padding:7px 10px;border:1px solid #5b4b2e;border-radius:30px;color:var(--gold2);white-space:nowrap}
+.github-controls{display:grid;gap:8px;margin-top:18px}.github-controls label{font-size:10px;color:#c7c0b3}
+.github-controls select,.github-controls input{height:42px;background:#0b0b0a;color:#f2f0eb;border:1px solid #373126;border-radius:7px;padding:0 11px;width:100%;min-width:0}
+.github-path-row{display:flex;gap:9px}.github-path-row .gold-button{white-space:nowrap;padding:0 14px}
+.github-file-meta{font-size:10px;color:var(--muted);padding:15px 0 8px;overflow-wrap:anywhere}
+.github-file-content{background:#080808;border:1px solid #302a20;border-radius:8px;padding:16px;max-height:520px;overflow:auto;white-space:pre;tab-size:2;font:11px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;color:#ded8cb}
+.github-note{display:block;color:#898274;font-size:9px;line-height:1.6;margin-top:12px}
+@media(max-width:600px){.github-panel{padding:15px}.github-path-row{flex-direction:column}.github-path-row .gold-button{height:40px}.github-file-content{font-size:10px;max-height:400px}}

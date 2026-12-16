@@ -663,13 +663,13 @@ def integrations_status():
     supabase_detail = "Session Supabase valide."
     try:
         db_check = requests.get(
-            SUPABASE_URL + "/rest/v1/agents",
+            SUPABASE_URL + "/rest/v1/profiles",
             headers={
                 "apikey": SUPABASE_PUBLISHABLE_KEY,
                 "Authorization": auth_header,
                 "Accept": "application/json",
             },
-            params={"select": "slug", "limit": "1"},
+            params={"select": "id", "id": "eq." + user["id"], "limit": "1"},
             timeout=10,
         )
         supabase_database_ok = db_check.status_code == 200

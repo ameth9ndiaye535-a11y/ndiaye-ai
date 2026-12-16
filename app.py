@@ -20,7 +20,7 @@ def healthz():
 
 @app.post("/api/chat")
 def chat():
-    if not authenticated_user():
+    if not admin_user():
         return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
@@ -223,7 +223,7 @@ def chat():
 # Évaluation individuelle : une épreuve réelle, puis une correction séparée.
 @app.post("/api/agents/test")
 def test_agent():
-    if not authenticated_user():
+    if not admin_user():
         return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
     payload = request.get_json(silent=True) or {}
     slug = payload.get("agent", "")
@@ -323,6 +323,14 @@ SUPABASE_URL = "https://rrzqbhmrcbwistqykwyi.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_5z4bXXBvYPKjdairsjNiKQ_M66iJg8T"
 GITHUB_API = "https://api.github.com"
 
+def admin_user():
+    user = authenticated_user()
+    admin_id = os.getenv("NDIAYE_ADMIN_USER_ID", "").strip()
+    if not user or not admin_id or user.get("id") != admin_id:
+        return None
+    return user
+
+
 def authenticated_user():
     auth = request.headers.get("Authorization", "")
     if not auth.startswith("Bearer "):
@@ -349,7 +357,7 @@ def github_headers():
 
 @app.get("/api/github/status")
 def github_status():
-    if not authenticated_user():
+    if not admin_user():
         return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
     connected = bool(os.getenv("GITHUB_TOKEN"))
     return jsonify({
@@ -361,7 +369,7 @@ def github_status():
 
 @app.get("/api/github/repos")
 def github_repositories():
-    if not authenticated_user():
+    if not admin_user():
         return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
     headers = github_headers()
     if not headers:
@@ -388,7 +396,7 @@ def github_repositories():
 
 @app.get("/api/github/file")
 def github_read_file():
-    if not authenticated_user():
+    if not admin_user():
         return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
     headers = github_headers()
     if not headers:
@@ -428,7 +436,7 @@ def github_repo_accessible(headers, repository):
 
 @app.post("/api/agents/generate-website")
 def generate_website_proposal():
-    if not authenticated_user():
+    if not admin_user():
         return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
     payload = request.get_json(silent=True) or {}
     task, repository = payload.get("task", ""), payload.get("repository", "")
@@ -689,7 +697,7 @@ def generate_website_proposal():
 
 @app.post("/api/agents/commit-proposal")
 def commit_website_proposal():
-    if not authenticated_user():
+    if not admin_user():
         return jsonify({"error":"Session invalide. Reconnectez-vous."}), 401
     payload = request.get_json(silent=True) or {}
     repository, base_branch, files = payload.get("repository",""), payload.get("base_branch",""), payload.get("files",[])
@@ -748,7 +756,7 @@ def commit_website_proposal():
 
 @app.post("/api/agents/open-draft-pr")
 def open_draft_pull_request():
-    if not authenticated_user():
+    if not admin_user():
         return jsonify({"error":"Session invalide. Reconnectez-vous."}), 401
     payload = request.get_json(silent=True) or {}
     repository, branch, base_branch = payload.get("repository",""), payload.get("branch",""), payload.get("base_branch","")

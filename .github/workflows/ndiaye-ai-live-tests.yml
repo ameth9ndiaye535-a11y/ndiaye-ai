@@ -1,0 +1,66 @@
+name: NDIAYE AI - 15 live tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app.py"
+      - "app.js"
+      - "index.html"
+      - "style.css"
+      - "tests/**"
+      - ".github/workflows/ndiaye-ai-live-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-tests:
+    name: Verify production website and API
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Wait for GitHub Pages and Render deployment
+        run: |
+          python - <<'PY'
+          import time
+          import urllib.request
+
+          checks = [
+              ("https://ameth9ndiaye535-a11y.github.io/ndiaye-ai/app.js", b"signupMode", False),
+              ("https://ameth9ndiaye535-a11y.github.io/ndiaye-ai/style.css", b"prefers-reduced-motion", True),
+              ("https://ndiaye-ai-api.onrender.com/healthz", b'"status":"ok"', True),
+          ]
+          deadline = time.time() + 300
+          last_error = "deployment not ready"
+          while time.time() < deadline:
+              try:
+                  for url, marker, should_contain in checks:
+                      with urllib.request.urlopen(url, timeout=25) as response:
+                          body = response.read()
+                          if response.status != 200:
+                              raise RuntimeError(f"{url}: HTTP {response.status}")
+                      present = marker in body
+                      if present != should_contain:
+                          raise RuntimeError(f"Waiting for updated asset: {url}")
+                  print("Production assets are updated.")
+                  break
+              except Exception as error:
+                  last_error = str(error)
+                  print(last_error)
+                  time.sleep(10)
+          else:
+              raise SystemExit("Deployment did not become ready: " + last_error)
+          PY
+
+      - name: Run exactly 15 live checks
+        run: python -m unittest discover -s tests -p "test_*.py" -v

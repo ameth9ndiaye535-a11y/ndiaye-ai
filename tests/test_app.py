@@ -190,3 +190,58 @@ def test_execution_first_policy_is_central_and_evidence_based():
     assert "preuve observable" in policy
     assert "ne simule pas" in policy
     assert "approbation humaine" in policy
+
+
+
+def test_integrations_status_requires_admin(client):
+    response = client.get("/api/integrations/status")
+    assert response.status_code == 401
+
+
+def test_integrations_status_checks_supabase_and_reports_missing_render_key(monkeypatch):
+    monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})
+    monkeypatch.delenv("RENDER_API_KEY", raising=False)
+
+    class FakeResponse:
+        status_code = 200
+
+    calls = []
+    def fake_get(url, **kwargs):
+        calls.append(url)
+        assert "Authorization" in kwargs["headers"]
+        return FakeResponse()
+
+    monkeypatch.setattr(app_module.requests, "get", fake_get)
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        response = test_client.get("/api/integrations/status", headers={"Authorization": "Bearer test-session"})
+    data = response.get_json()
+    assert response.status_code == 200
+    assert data["supabase"]["connected"] is True
+    assert data["supabase"]["database"] is True
+    assert data["render"]["configured"] is False
+    assert data["render"]["connected"] is False
+    assert len(calls) == 1
+
+
+def test_integrations_status_verifies_render_api_key_without_exposing_it(monkeypatch):
+    monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})
+    monkeypatch.setenv("RENDER_API_KEY", "render-test-secret")
+
+    class FakeResponse:
+        status_code = 200
+
+    calls = []
+    def fake_get(url, **kwargs):
+        calls.append((url, kwargs))
+        return FakeResponse()
+
+    monkeypatch.setattr(app_module.requests, "get", fake_get)
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        response = test_client.get("/api/integrations/status", headers={"Authorization": "Bearer test-session"})
+    data = response.get_json()
+    assert response.status_code == 200
+    assert data["render"]["connected"] is True
+    assert "render-test-secret" not in response.get_data(as_text=True)
+    assert calls[0][1]["headers"]["Authorization"] == "Bearer render-test-secret"

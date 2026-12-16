@@ -1,5 +1,6 @@
 import os
 import json
+import hmac
 from flask import Flask, jsonify, request
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -483,10 +484,19 @@ def _orchestration_call(api_key, model, system_prompt, user_prompt, token_limit,
         raise RuntimeError("Une étape a été tronquée par la limite de génération.")
     return content.strip()
 
+def n8n_service_authenticated():
+    """Authenticate a dedicated n8n caller without exposing the admin session."""
+    expected = os.getenv("N8N_WEBHOOK_SECRET", "").strip()
+    provided = request.headers.get("X-NDIAYE-N8N-TOKEN", "").strip()
+    return bool(expected and provided and hmac.compare_digest(provided, expected))
+
+
 @app.post("/api/agents/orchestrate")
 @limiter.limit("10 per minute")
 def orchestrate_mission():
-    if not admin_user():
+    # Browser sessions remain admin-only. n8n receives a separate, revocable
+    # secret scoped to this mission endpoint only.
+    if not admin_user() and not n8n_service_authenticated():
         return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
     payload = request.get_json(silent=True) or {}
     mission = payload.get("mission", "")

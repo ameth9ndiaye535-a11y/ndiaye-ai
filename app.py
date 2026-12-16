@@ -439,14 +439,32 @@ def _orchestration_json(text):
         except (ValueError, TypeError):
             return None
 
-def _orchestration_call(api_key, model, system_prompt, user_prompt, token_limit):
+def _orchestration_call(api_key, model, system_prompt, user_prompt, token_limit, json_mode=False):
+    # This orchestration endpoint has no Groq tools registered. Keep the model in
+    # text-only mode; execution is performed by the backend integrations, not by
+    # imaginary tool calls generated inside this planning/QA request.
+    request_body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": (
+                "MODE TEXTE UNIQUEMENT : aucun outil, aucune fonction et aucun serveur MCP "
+                "n'est fourni dans cet appel. N'émets jamais de tool_calls et n'essaie pas "
+                "d'appeler browser, python ou une fonction. Réponds directement au format demandé.\n\n"
+                + system_prompt
+            )},
+            {"role": "user", "content": user_prompt}
+        ],
+        "temperature": 0.2,
+        "max_completion_tokens": token_limit,
+        "tool_choice": "none"
+    }
+    if json_mode:
+        # Groq JSON mode prevents free-form tool-call output on structured stages.
+        request_body["response_format"] = {"type": "json_object"}
     response = requests.post(
         GROQ_CHAT_URL,
         headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
-        json={"model": model, "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ], "temperature": 0.2, "max_completion_tokens": token_limit},
+        json=request_body,
         timeout=75
     )
     try:
@@ -490,7 +508,7 @@ def orchestrate_mission():
             "\nChoisis exactement 2 ou 3 rôles parmi " + ", ".join(ORCHESTRATION_ROLES.keys()) +
             ". Format : {\"objective\":\"...\",\"tasks\":[{\"role\":\"frontend\",\"task\":\"...\"}],\"acceptance_criteria\":[\"...\"]}. "
             "Chaque tâche doit être précise, complémentaire et liée à la mission. N'invente aucune exécution ni donnée.",
-            550
+            550, json_mode=True
         )
         plan = _orchestration_json(plan_raw)
         tasks = plan.get("tasks") if isinstance(plan, dict) else None
@@ -535,7 +553,7 @@ def orchestrate_mission():
             "{\"verdict\":\"PASS ou REWORK\",\"blocking_issues\":[\"...\"],\"major_issues\":[\"...\"],\"minor_issues\":[\"...\"]}. "
             "\nMISSION : " + mission.strip() + "\nCRITÈRES : " + json.dumps(criteria, ensure_ascii=False) +
             "\nLIVRABLES : " + json.dumps(deliverables, ensure_ascii=False),
-            550
+            550, json_mode=True
         )
         qa = _orchestration_json(qa_raw)
         if not isinstance(qa, dict) or qa.get("verdict") not in ("PASS", "REWORK"):
@@ -555,7 +573,7 @@ def orchestrate_mission():
                 "\nDÉFAUTS QA : " + json.dumps(qa, ensure_ascii=False) +
                 "\nFormat : {\"summary\":\"...\",\"corrected_deliverables\":[{\"role\":\"frontend\",\"deliverable\":\"...\"}],\"unresolved_issues\":[\"...\"]}. "
                 "Ne prétends pas avoir exécuté de tests ou modifié des fichiers.",
-                900
+                900, json_mode=True
             )
             correction_data = _orchestration_json(correction_raw)
             replacements = correction_data.get("corrected_deliverables") if isinstance(correction_data, dict) else None
@@ -593,7 +611,7 @@ def orchestrate_mission():
                     "\nLIVRABLES CORRIGÉS : " + json.dumps(deliverables, ensure_ascii=False) +
                     "\nFormat : {\"verdict\":\"PASS ou REWORK\",\"blocking_issues\":[\"...\"],\"major_issues\":[\"...\"],\"minor_issues\":[\"...\"]}. "
                     "PASS seulement si chaque défaut est réellement résolu dans les livrables corrigés.",
-                    500
+                    500, json_mode=True
                 )
                 recheck = _orchestration_json(recheck_raw)
                 if isinstance(recheck, dict) and recheck.get("verdict") in ("PASS", "REWORK"):

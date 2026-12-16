@@ -41,6 +41,7 @@
         <button class="nav-item" data-view="missions"><span>▤</span> Missions</button>
         <button class="nav-item" data-view="approvals"><span>✓</span> Centre d'approbation <i id="approvalCount">0</i></button>
         <button class="nav-item" data-view="history"><span>◷</span> Historique</button>
+        <button class="nav-item" data-view="github"><span>⌘</span> Espace GitHub</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="secure-card"><span class="secure-icon">⌑</span><div><b>Contrôle humain activé</b><small>Les actions sensibles attendent votre accord.</small></div></div>
@@ -91,6 +92,16 @@
         <section class="view" id="view-missions"><div class="section-title"><div><div class="eyebrow">ORGANISATION</div><h2>Mes <em>missions</em></h2><p>Les objectifs que vous avez confiés à NDIAYE AI.</p></div><button class="gold-button" data-go="chat">+ Nouvelle mission</button></div><div class="panel table-panel" id="missionList"><div class="empty-state"><span>▤</span><b>Aucune mission créée</b><small>Commencez une conversation pour définir votre première mission.</small></div></div></section>
         <section class="view" id="view-approvals"><div class="section-title"><div><div class="eyebrow">VOTRE CONTRÔLE</div><h2>Centre d'<em>approbation</em></h2><p>Aucune action sensible ne doit être exécutée sans votre accord.</p></div></div><div class="panel table-panel" id="approvalList"><div class="empty-state"><span>✓</span><b>Tout est sous contrôle</b><small>Les demandes nécessitant votre validation apparaîtront ici.</small></div></div></section>
         <section class="view" id="view-history"><div class="section-title"><div><div class="eyebrow">TRANSPARENCE</div><h2>Journal d'<em>activité</em></h2><p>Retrouvez les événements de votre espace.</p></div></div><div class="panel table-panel" id="historyList"><div class="empty-state"><span>◷</span><b>Historique vide</b><small>Vos activités apparaîtront ici.</small></div></div></section>
+        <section class="view" id="view-github">
+          <div class="section-title"><div><div class="eyebrow">CONNEXION DÉVELOPPEMENT</div><h2>Espace <em>GitHub</em></h2><p>Consultez les dépôts et les fichiers autorisés par votre jeton. Mode lecture seule pour cette première version.</p></div></div>
+          <div class="panel github-panel">
+            <div class="github-status-row"><div><h3>Connexion GitHub</h3><p id="githubStatusText">Vérification de la connexion…</p></div><span class="github-pill" id="githubStatusPill">Vérification</span></div>
+            <div class="github-controls"><label for="githubRepo">Dépôt autorisé</label><select id="githubRepo"><option value="">Chargement des dépôts…</option></select><label for="githubPath">Chemin du fichier</label><div class="github-path-row"><input id="githubPath" value="app.py" placeholder="ex. app.py ou src/index.js"><button class="gold-button" id="githubReadBtn" type="button">Lire le fichier ↗</button></div></div>
+            <div class="github-file-meta" id="githubFileMeta">Aucun fichier chargé.</div>
+            <pre class="github-file-content" id="githubFileContent">Les fichiers seront affichés ici après sélection.</pre>
+            <small class="github-note">Sécurité : le jeton reste sur Render. Cette interface ne peut pas modifier ni supprimer vos fichiers.</small>
+          </div>
+        </section>
         <footer>© 2026 NDIAYE AI <span>Conçu pour travailler avec vous, sous votre contrôle.</span></footer>
       </section>
     </main>

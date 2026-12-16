@@ -36,7 +36,30 @@ async function enterApp(){if(!session?.access_token)throw new Error("Session inv
 async function loadWorkspace(){const tasks=await Promise.allSettled([db("missions?select=*&order=created_at.desc"),db("approval_requests?select=*&order=created_at.desc"),db("profiles?select=display_name&id=eq."+state.profile.id),db("conversations?select=*&order=updated_at.desc&limit=1")]);const value=(i,fallback)=>tasks[i].status==="fulfilled"?tasks[i].value:fallback;state.missions=value(0,[])||[];state.approvals=value(1,[])||[];const profile=value(2,[])||[];const conversations=value(3,[])||[];if(profile?.[0]?.display_name){$("#profileName").textContent=profile[0].display_name;$("#welcomeName").textContent=profile[0].display_name+"."}if(conversations?.length){state.conversationId=conversations[0].id;try{const saved=await db("messages?select=role,content&conversation_id=eq."+state.conversationId+"&order=created_at.asc");$("#messages").innerHTML="";conversation.length=0;(saved||[]).forEach(m=>{conversation.push({role:m.role,content:m.content});addMessage(m.content,m.role==="user"?"user":"assistant")})}catch(error){console.warn("Historique non chargé:",error)}}render();if(tasks.some(t=>t.status==="rejected"))toast("Certaines données sont indisponibles. La navigation reste active.")}
 function navigate(view){if(view==="github")loadGitHubWorkspace();document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===view));$("#crumbName").textContent=names[view]||view;$("#sidebar").classList.remove("open")}
 document.addEventListener("click",e=>{const nav=e.target.closest(".nav-item");if(nav){navigate(nav.dataset.view);return}const go=e.target.closest("[data-go]");if(go){navigate(go.dataset.go);return}const menu=e.target.closest("#mobileMenu");if(menu){$("#sidebar").classList.toggle("open");return}const agent=e.target.closest("[data-agent]");if(agent){state.selectedAgent=agent.dataset.agent;navigate("chat");$("#chatInput").value="Je souhaite travailler avec l'agent "+agent.textContent.replace("Choisir cet agent ↗","").trim()+". Aide-moi à définir une mission.";$("#chatInput").focus();return}const suggestion=e.target.closest(".suggestions button");if(suggestion){$("#chatInput").value=suggestion.textContent;$("#chatInput").focus()}});
-function addMessage(text,who){const wrap=document.createElement("div");wrap.className="message "+who;const avatar=document.createElement("div");avatar.className="mini-avatar";avatar.textContent=who==="assistant"?"N":"A";const bubble=document.createElement("div");bubble.className="bubble";bubble.style.whiteSpace="pre-wrap";const p=document.createElement("p");p.textContent=text;bubble.append(p);wrap.append(avatar,bubble);$("#messages").append(wrap);$("#messages").scrollTop=$("#messages").scrollHeight}
+function addMessage(text,who){
+ const wrap=document.createElement("div");wrap.className="message "+who;
+ const avatar=document.createElement("div");avatar.className="mini-avatar";avatar.textContent=who==="assistant"?"N":"A";
+ const bubble=document.createElement("div");bubble.className="bubble";
+ const addInline=(parent,line)=>{
+  const parts=line.split(/(\\*\\*[^*]+\\*\\*)/g);
+  parts.forEach(part=>{if(part.startsWith("**")&&part.endsWith("**")){const strong=document.createElement("strong");strong.textContent=part.slice(2,-2);parent.append(strong)}else parent.append(document.createTextNode(part))});
+ };
+ let list=null;
+ text.split(/\\r?\\n/).forEach(line=>{
+  const trimmed=line.trim();
+  if(!trimmed){list=null;return}
+  if(/^[-•]\\s+/.test(trimmed)){
+   if(!list){list=document.createElement("ul");bubble.append(list)}
+   const li=document.createElement("li");addInline(li,trimmed.replace(/^[-•]\\s+/,""));list.append(li);return;
+  }
+  list=null;
+  if(/^#{1,3}\\s+/.test(trimmed)){
+   const h=document.createElement("h4");addInline(h,trimmed.replace(/^#{1,3}\\s+/,""));bubble.append(h);return;
+  }
+  const p=document.createElement("p");addInline(p,trimmed);bubble.append(p);
+ });
+ wrap.append(avatar,bubble);$("#messages").append(wrap);$("#messages").scrollTop=$("#messages").scrollHeight;
+}
 async function ensureConversation(title){if(state.conversationId)return state.conversationId;const rows=await db("conversations",{method:"POST",body:JSON.stringify({user_id:state.profile.id,title,agent_slug:state.selectedAgent}),prefer:"return=representation"});state.conversationId=rows[0].id;return state.conversationId}
 async function saveMessage(role,content){const id=await ensureConversation(content.slice(0,70));await db("messages",{method:"POST",body:JSON.stringify({conversation_id:id,user_id:state.profile.id,role,content}),prefer:"return=minimal"});await db("conversations?id=eq."+id,{method:"PATCH",body:JSON.stringify({updated_at:new Date().toISOString()}),prefer:"return=minimal"})}
 async function createMission(prompt){const rows=await db("missions",{method:"POST",body:JSON.stringify({user_id:state.profile.id,title:prompt.length>120?prompt.slice(0,117)+"…":prompt,agent_slug:state.selectedAgent,status:"draft"}),prefer:"return=representation"});state.missions.unshift(rows[0]);await db("audit_events",{method:"POST",body:JSON.stringify({user_id:state.profile.id,event_type:"mission.created",entity_type:"mission",entity_id:rows[0].id,details:{title:rows[0].title}}),prefer:"return=minimal"});render()}

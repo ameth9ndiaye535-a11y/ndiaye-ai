@@ -106,7 +106,7 @@ $("#orchestrationRunBtn").addEventListener("click",async()=>{
   const qaTitle=document.createElement("h4");qaTitle.textContent="Rapport QA";output.append(qaTitle,qa);
   const planTitle=document.createElement("h4");planTitle.textContent="Plan du COO";output.append(planTitle,plan);
   const workTitle=document.createElement("h4");workTitle.textContent="Livrables des spécialistes";output.append(workTitle,work);
-  if(result.correction){const correctionTitle=document.createElement("h4");correctionTitle.textContent="Correction proposée";const correction=document.createElement("pre");correction.className="github-file-content";correction.textContent=result.correction;output.append(correctionTitle,correction)}
+  if(result.correction){const correctionTitle=document.createElement("h4");correctionTitle.textContent="Correction proposée";const correction=document.createElement("pre");correction.className="github-file-content";correction.textContent=typeof result.correction==="string"?result.correction:JSON.stringify(result.correction,null,2);output.append(correctionTitle,correction)}
   const notice=document.createElement("p");notice.textContent=result.notice||"";output.append(notice);
   output.hidden=false;status.textContent=result.approved?"Mission terminée — revue humaine requise.":"Mission terminée — livraison bloquée.";
  }catch(error){status.textContent=error.message;toast(error.message)}

@@ -508,7 +508,7 @@ def orchestrate_mission():
             "\nChoisis exactement 2 ou 3 rôles parmi " + ", ".join(ORCHESTRATION_ROLES.keys()) +
             ". Format : {\"objective\":\"...\",\"tasks\":[{\"role\":\"frontend\",\"task\":\"...\"}],\"acceptance_criteria\":[\"...\"]}. "
             "Chaque tâche doit être précise, complémentaire et liée à la mission. N'invente aucune exécution ni donnée.",
-            550, json_mode=True
+            900, json_mode=True
         )
         plan = _orchestration_json(plan_raw)
         tasks = plan.get("tasks") if isinstance(plan, dict) else None
@@ -538,8 +538,8 @@ def orchestrate_mission():
                 "Tu ne prétends jamais avoir modifié un dépôt, appelé un service ou exécuté un test sans preuve. Réponds en français.",
                 "MISSION : " + mission.strip() + "\nTÂCHE : " + item["task"] +
                 "\nCRITÈRES : " + json.dumps(criteria, ensure_ascii=False) +
-                "\nFournis le livrable, les risques et les points à faire vérifier par les autres rôles.",
-                650
+                "\nFournis un livrable concret et concis (maximum 8 sections et 12 puces), puis risques et vérifications. Évite les répétitions.",
+                1100
             )
             deliverables.append({"role": role, "task": item["task"], "deliverable": raw})
             history.append({"stage": "specialist", "role": role, "status": "completed"})
@@ -573,7 +573,7 @@ def orchestrate_mission():
                 "\nDÉFAUTS QA : " + json.dumps(qa, ensure_ascii=False) +
                 "\nFormat : {\"summary\":\"...\",\"corrected_deliverables\":[{\"role\":\"frontend\",\"deliverable\":\"...\"}],\"unresolved_issues\":[\"...\"]}. "
                 "Ne prétends pas avoir exécuté de tests ou modifié des fichiers.",
-                900, json_mode=True
+                1500, json_mode=True
             )
             correction_data = _orchestration_json(correction_raw)
             replacements = correction_data.get("corrected_deliverables") if isinstance(correction_data, dict) else None
@@ -611,7 +611,7 @@ def orchestrate_mission():
                     "\nLIVRABLES CORRIGÉS : " + json.dumps(deliverables, ensure_ascii=False) +
                     "\nFormat : {\"verdict\":\"PASS ou REWORK\",\"blocking_issues\":[\"...\"],\"major_issues\":[\"...\"],\"minor_issues\":[\"...\"]}. "
                     "PASS seulement si chaque défaut est réellement résolu dans les livrables corrigés.",
-                    500, json_mode=True
+                    750, json_mode=True
                 )
                 recheck = _orchestration_json(recheck_raw)
                 if isinstance(recheck, dict) and recheck.get("verdict") in ("PASS", "REWORK"):

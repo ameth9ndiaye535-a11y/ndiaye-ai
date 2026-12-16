@@ -107,7 +107,7 @@ def chat():
         "role": "system",
         "content": (
             "Tu es NDIAYE AI, assistant professionnel francophone. "
-            + agent_instructions[agent] + " "
+            + agent_instructions[agent] + " " +
             EXECUTION_FIRST_POLICY + " " +
             "Tu réponds en français, de façon claire, structurée et pragmatique. "
             "Tu ne prétends jamais avoir exécuté une action externe. "

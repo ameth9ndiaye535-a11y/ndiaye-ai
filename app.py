@@ -55,13 +55,20 @@ def chat():
             "des mots de passe, clés API ou autres secrets dans le chat."
         )
     }]
-    for item in messages[-12:]:
+    total_chars = 0
+    # Keep a compact recent context so the free Groq TPM quota is not exceeded.
+    for item in messages[-8:]:
         if not isinstance(item, dict):
             continue
         role = item.get("role")
         content = item.get("content")
         if role in ("user", "assistant") and isinstance(content, str):
-            safe_messages.append({"role": role, "content": content[:8000]})
+            remaining = 7200 - total_chars
+            if remaining <= 0:
+                break
+            compact_content = content[:min(1200, remaining)]
+            safe_messages.append({"role": role, "content": compact_content})
+            total_chars += len(compact_content)
 
     try:
         response = requests.post(
@@ -74,7 +81,7 @@ def chat():
                 "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
                 "messages": safe_messages,
                 "temperature": 0.4,
-                "max_completion_tokens": 2048,
+                "max_completion_tokens": 1024,
             },
             timeout=60,
         )

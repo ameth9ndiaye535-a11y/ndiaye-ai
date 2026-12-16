@@ -65,7 +65,12 @@ def chat():
             "Tu ne prétends jamais avoir exécuté une action externe. "
             "Tu demandes une confirmation humaine avant toute publication, suppression, dépense, "
             "envoi externe ou action irréversible. Ne demande jamais à l'utilisateur de partager "
-            "des mots de passe, clés API ou autres secrets dans le chat."
+            "des mots de passe, clés API ou autres secrets dans le chat. "
+            "STANDARD QUALITÉ OBLIGATOIRE POUR TOUS LES AGENTS : commence par reformuler brièvement l'objectif ; "
+            "distingue FAITS FOURNIS, HYPOTHÈSES et RECOMMANDATIONS ; signale explicitement À CONFIRMER pour toute donnée manquante ; "
+            "ne fabrique jamais chiffres, sources, coordonnées, tarifs, délais, conformité, résultats de tests ou actions réalisées ; "
+            "donne des étapes concrètes et ordonnées, les risques et un critère observable de réussite ; "
+            "adapte la profondeur à la demande, évite les généralités et vérifie la cohérence de ta réponse avant de l'envoyer."
         )
     }]
     total_chars = 0
@@ -171,7 +176,7 @@ def chat():
             reports = []
             for worker_name, worker_instruction in workers:
                 report = groq_call([
-                    {"role": "system", "content": "Tu es un agent spécialisé indépendant de NDIAYE AI. Réponds en français, de façon concise et opérationnelle. Tu réalises uniquement ton analyse spécialisée, pas la synthèse finale. N'invente jamais de budget, prix, délai, effectif, fournisseur cloud, conformité ou ressource. Si une donnée manque, écris explicitement À CONFIRMER et sépare les faits des recommandations. " + worker_instruction},
+                    {"role": "system", "content": "Tu es un agent spécialisé senior de NDIAYE AI. Livrable obligatoire en français : 1) objectif compris ; 2) faits fournis ; 3) analyse et recommandations propres à ton métier ; 4) étapes concrètes ; 5) risques et limites ; 6) informations À CONFIRMER ; 7) critère de réussite vérifiable. Réponds précisément, sans répétitions ni remplissage. N'invente jamais budget, prix, délai, effectif, fournisseur cloud, conformité, source ou ressource. Distingue toujours proposition, décision et action réellement exécutée. " + worker_instruction},
                     *task_context[-3:],
                 ], 650)
                 reports.append({"agent": worker_name, "report": report})
@@ -184,8 +189,12 @@ def chat():
                 "indique ce qu'il doit reprendre et donne la consigne de correction précise. "
                 "Fais avancer la mission : attribue la prochaine action à un agent, indique les dépendances, les blocages "
                 "et le critère qui prouvera que le travail est terminé. "
-                "Structure la réponse : agents mobilisés, audit du Directeur, corrections décidées, plan d'exécution, "
-                "prochaine tâche prioritaire, validations humaines nécessaires. "
+                "Structure obligatoirement la réponse avec ces rubriques : OBJECTIF ET PÉRIMÈTRE ; AGENTS MOBILISÉS ET CONTRIBUTIONS ; "
+                "FAITS FOURNIS / HYPOTHÈSES / À CONFIRMER ; AUDIT QUALITÉ (défauts classés bloquant, important ou mineur) ; "
+                "CORRECTIONS DE RAISONNEMENT APPORTÉES ; PLAN D'EXÉCUTION (action, agent responsable, dépendance, preuve attendue) ; "
+                "RISQUES ET BLOCAGES ; PROCHAINE ACTION PRIORITAIRE ; VALIDATIONS HUMAINES. "
+                "Si un rapport est incomplet, contradictoire ou non étayé, ne le présente pas comme validé : marque le point NON RÉSOLU, "
+                "indique exactement quel agent doit le reprendre et formule une consigne de correction testable. "
                 "N'affirme jamais qu'un agent a exécuté une action externe sans preuve. N'invente jamais budget, prix, délai, effectif ou fournisseur cloud : marque ces éléments À CONFIRMER s'ils ne sont pas fournis. Une proposition n'est pas une décision validée. "
                 "Toute publication, suppression, dépense ou action irréversible exige l'accord de l'utilisateur.\n\n"
                 "MISSION : " + task[:1200] + "\n\n"

@@ -113,13 +113,31 @@ def chat():
         return answer.strip()
 
     try:
-        if agent == "team":
-            # Le coordinateur répartit la mission entre deux agents spécialisés.
+        if agent in ("team", "director"):
+            # Le Directeur IA mobilise une équipe plus large et supervise sa réponse.
             prompt_text = " ".join(
                 item.get("content", "") for item in messages[-4:]
                 if isinstance(item, dict) and item.get("role") == "user" and isinstance(item.get("content"), str)
             ).lower()
-            if any(word in prompt_text for word in ("site", "web", "application", "code", "bug", "github", "dévelop")):
+            if agent == "director" and any(word in prompt_text for word in ("site", "web", "application", "code", "bug", "github", "dévelop")):
+                workers = [
+                    ("Architecte développeur", "Tu es l'architecte développeur senior. Décompose la demande technique, propose une architecture concrète, les fichiers, les dépendances et les étapes d'exécution. Signale les inconnues."),
+                    ("Designer UX/UI", "Tu es le designer UX/UI senior. Définis le parcours, l'interface, l'accessibilité, le responsive et les critères visuels. Signale les incohérences."),
+                    ("Testeur qualité", "Tu es le QA senior. Cherche les risques, cas limites, bugs, failles de sécurité et définis des tests vérifiables.")
+                ]
+            elif agent == "director" and any(word in prompt_text for word in ("vente", "business", "commerce", "client", "marketing", "publicité", "produit")):
+                workers = [
+                    ("Stratège business", "Tu es le stratège business. Analyse clients, valeur, modèle économique, coûts et priorités."),
+                    ("Expert marketing", "Tu es l'expert marketing. Analyse positionnement, acquisition, contenu et conversion."),
+                    ("Chef de projet", "Tu es le chef de projet. Organise les tâches, dépendances, échéances et critères de réussite.")
+                ]
+            elif agent == "director":
+                workers = [
+                    ("Chef de projet", "Tu es le chef de projet senior. Découpe l'objectif en tâches concrètes, priorités, dépendances et critères de réussite."),
+                    ("Expert recherche", "Tu es l'agent recherche. Identifie les faits à vérifier, les options et les incertitudes. N'invente aucune source."),
+                    ("Auditeur qualité", "Tu es l'auditeur qualité. Repère les risques, contradictions, oublis et critères de validation.")
+                ]
+            elif any(word in prompt_text for word in ("site", "web", "application", "code", "bug", "github", "dévelop")):
                 workers = [
                     ("Développeur", "Tu es l'agent Développeur. Analyse la demande sous l'angle technique, propose une solution concrète, les fichiers ou étapes nécessaires et les risques. Ne prétends pas avoir modifié ou déployé quoi que ce soit."),
                     ("Testeur qualité", "Tu es l'agent Testeur qualité. Examine la demande comme un QA : cas de test, compatibilité mobile, erreurs probables, sécurité et critères de validation."),
@@ -159,19 +177,25 @@ def chat():
                 reports.append({"agent": worker_name, "report": report})
 
             synthesis_prompt = (
-                "Tu es le coordinateur principal et contrôleur qualité de NDIAYE AI. "
-                "Deux agents ont réellement été interrogés séparément. Compare leurs résultats, "
-                "résous les contradictions et produis une réponse finale unifiée, pratique et en français. "
-                "Présente brièvement les agents mobilisés, leur contribution, puis le plan d'action, "
-                "les risques et les validations nécessaires. Ne prétends pas qu'une action externe a été exécutée. "
+                "Tu es le DIRECTEUR IA et responsable de livraison de NDIAYE AI. "
+                "Tu dois superviser le travail des spécialistes, pas simplement résumer leurs textes. "
+                "Audite chaque rapport, repère les erreurs, contradictions, oublis, affirmations non prouvées et étapes irréalistes. "
+                "Corrige toi-même les erreurs de raisonnement dans la réponse finale. Si un agent a mal traité son sujet, "
+                "indique ce qu'il doit reprendre et donne la consigne de correction précise. "
+                "Fais avancer la mission : attribue la prochaine action à un agent, indique les dépendances, les blocages "
+                "et le critère qui prouvera que le travail est terminé. "
+                "Structure la réponse : agents mobilisés, audit du Directeur, corrections décidées, plan d'exécution, "
+                "prochaine tâche prioritaire, validations humaines nécessaires. "
+                "N'affirme jamais qu'un agent a exécuté une action externe sans preuve. "
                 "Toute publication, suppression, dépense ou action irréversible exige l'accord de l'utilisateur.\n\n"
+                "MISSION : " + task[:1200] + "\n\n"
                 + "\n\n".join("RAPPORT DE " + r["agent"] + ":\n" + r["report"] for r in reports)
             )
             answer = groq_call([
-                {"role": "system", "content": "Tu es le coordinateur final de NDIAYE AI. Intègre et contrôle les travaux des agents."},
+                {"role": "system", "content": "Tu es le Directeur IA de NDIAYE AI. Tu contrôles la qualité, corriges les analyses, arbitres et fais avancer le travail. Tu es responsable de la réponse finale."},
                 {"role": "user", "content": synthesis_prompt},
-            ], 700)
-            return jsonify({"reply": answer, "orchestration": {"mode": "multi-agent", "agents": [r["agent"] for r in reports], "stages": 3}})
+            ], 900)
+            return jsonify({"reply": answer, "orchestration": {"mode": "director-supervised" if agent == "director" else "multi-agent", "agents": [r["agent"] for r in reports], "supervisor": "Directeur IA", "stages": len(reports) + 1}})
         
         answer = groq_call(safe_messages, 1024)
         return jsonify({"reply": answer, "orchestration": {"mode": "single-agent", "agents": [agent], "stages": 1}})

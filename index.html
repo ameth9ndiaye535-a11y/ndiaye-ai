@@ -38,6 +38,7 @@
         <button class="nav-item" data-view="chat"><span>✳</span> Assistant IA</button>
         <button class="nav-item" data-view="agents"><span>◇</span> Mes agents</button>
         <button class="nav-item" data-view="lab"><span>✓</span> Laboratoire de tests</button>
+        <button class="nav-item" data-view="connections"><span>◉</span> Connexions</button>
         <button class="nav-item" data-view="missions"><span>▤</span> Missions</button>
         <button class="nav-item" data-view="approvals"><span>✓</span> Centre d'approbation <i id="approvalCount">0</i></button>
         <button class="nav-item" data-view="history"><span>◷</span> Historique</button>
@@ -76,6 +77,15 @@
             </div></article>
           </div>
           <div class="panel activity-panel"><div class="panel-heading"><div><h3>Activité récente</h3><p>Suivez les dernières opérations de votre espace.</p></div><button class="text-button" data-go="history">Historique ↗</button></div><div id="recentActivity" class="empty-state"><span>◷</span><b>Aucune activité pour le moment</b><small>Vos missions et validations apparaîtront ici.</small></div></div>
+        </section>
+        <section class="view" id="view-connections">
+          <div class="section-title"><div><div class="eyebrow">ÉTAT DES INTÉGRATIONS</div><h2>Centre de <em>connexions</em></h2><p>Testez les accès réels depuis votre session administrateur.</p></div></div>
+          <div class="panel github-panel integration-panel">
+            <div class="github-status-row"><div><h3>Diagnostic des services</h3><p id="integrationStatusText">Cliquez sur le bouton pour lancer les vérifications.</p></div><button class="gold-button" id="integrationCheckBtn" type="button">Tester les connexions ↻</button></div>
+            <div class="integration-results" id="integrationResults" aria-live="polite"></div>
+            <small class="github-file-meta" id="integrationCheckedAt">Aucune vérification effectuée.</small>
+            <small class="github-note">Le test vérifie l'authentification Supabase, un accès en lecture à la base et l'authentification de la clé API Render. Il ne modifie aucune donnée et n'affiche aucun secret.</small>
+          </div>
         </section>
         <section class="view" id="view-chat">
           <div class="section-title"><div><div class="eyebrow">CONVERSATION INTELLIGENTE</div><h2>Assistant <em>NDIAYE AI</em></h2><p>Expliquez ce que vous voulez réaliser. Commencez par une mission simple.</p></div></div>
@@ -169,6 +179,6 @@
     </main>
   </div>
   <div class="toast" id="toast"></div>
-  <script src="app.js?v=20261216orchestration1"></script>
+  <script src="app.js?v=20261216connections1"></script>
 </body>
 </html>

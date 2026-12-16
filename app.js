@@ -3,7 +3,7 @@ const SUPABASE_KEY="sb_publishable_5z4bXXBvYPKjdairsjNiKQ_M66iJg8T";
 const API_BASE="https://ndiaye-ai-api.onrender.com";
 const state={missions:[],approvals:[],history:[],done:0,selectedAgent:"general",conversationId:null,profile:null};
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const names={overview:"Vue d'ensemble",chat:"Assistant IA",agents:"Mes agents",missions:"Missions",approvals:"Centre d'approbation",history:"Historique"};
+const names={overview:"Vue d'ensemble",chat:"Assistant IA",agents:"Mes agents",missions:"Missions",approvals:"Centre d'approbation",history:"Historique",github:"Espace GitHub"};
 let session=null,signupMode=false;
 const conversation=[];
 function toast(msg){const el=$("#toast");el.textContent=msg;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2600)}
@@ -33,7 +33,7 @@ $("#authForm").addEventListener("submit",async e=>{e.preventDefault();const emai
 $("#logoutBtn").addEventListener("click",async()=>{try{if(session)await fetch(SUPABASE_URL+"/auth/v1/logout",{method:"POST",headers:authHeaders()})}catch{}session=null;localStorage.removeItem("ndiaye_ai_session");showAuth("Vous êtes déconnecté.")});
 async function enterApp(){if(!session?.access_token)throw new Error("Session invalide.");const u=await fetch(SUPABASE_URL+"/auth/v1/user",{headers:authHeaders()});if(!u.ok)throw new Error("Session expirée. Reconnectez-vous.");const user=await u.json();state.profile=user;$("#authScreen").hidden=true;$("#appShell").hidden=false;const display=user.user_metadata?.name||user.email?.split("@")[0]||"Utilisateur";$("#profileName").textContent=display;$("#profileEmail").textContent=user.email||"";$("#welcomeName").textContent=display+".";await loadWorkspace();navigate("overview")}
 async function loadWorkspace(){const [missions,approvals,profile,conversations]=await Promise.all([db("missions?select=*&order=created_at.desc"),db("approval_requests?select=*&order=created_at.desc"),db("profiles?select=display_name&id=eq."+state.profile.id),db("conversations?select=*&order=updated_at.desc&limit=1")]);state.missions=missions||[];state.approvals=approvals||[];if(profile?.[0]?.display_name){$("#profileName").textContent=profile[0].display_name;$("#welcomeName").textContent=profile[0].display_name+"."}if(conversations?.length){state.conversationId=conversations[0].id;const saved=await db("messages?select=role,content&conversation_id=eq."+state.conversationId+"&order=created_at.asc");$("#messages").innerHTML="";conversation.length=0;(saved||[]).forEach(m=>{conversation.push({role:m.role,content:m.content});addMessage(m.content,m.role==="user"?"user":"assistant")})}render()}
-function navigate(view){$$(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));$$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===view));$("#crumbName").textContent=names[view]||view;$("#sidebar").classList.remove("open")}
+function navigate(view){if(view==="github")loadGitHubWorkspace();$(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));$$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===view));$("#crumbName").textContent=names[view]||view;$("#sidebar").classList.remove("open")}
 $$(".nav-item").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.view)));
 $$("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go)));
 $("#mobileMenu").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
@@ -45,4 +45,49 @@ async function saveMessage(role,content){const id=await ensureConversation(conte
 async function createMission(prompt){const rows=await db("missions",{method:"POST",body:JSON.stringify({user_id:state.profile.id,title:prompt.length>120?prompt.slice(0,117)+"…":prompt,agent_slug:state.selectedAgent,status:"draft"}),prefer:"return=representation"});state.missions.unshift(rows[0]);await db("audit_events",{method:"POST",body:JSON.stringify({user_id:state.profile.id,event_type:"mission.created",entity_type:"mission",entity_id:rows[0].id,details:{title:rows[0].title}}),prefer:"return=minimal"});render()}
 $("#chatForm").addEventListener("submit",async e=>{e.preventDefault();const input=$("#chatInput"),prompt=input.value.trim();if(!prompt)return;addMessage(prompt,"user");input.value="";const send=$("#chatForm button");send.disabled=true;send.textContent="…";try{await saveMessage("user",prompt);await createMission(prompt);conversation.push({role:"user",content:prompt});const response=await fetch(API_BASE+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify({messages:conversation,agent:state.selectedAgent})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Le moteur IA n'est pas disponible.");const answer=data.reply||"Je n'ai pas reçu de réponse.";conversation.push({role:"assistant",content:answer});await saveMessage("assistant",answer);addMessage(answer,"assistant");await db("audit_events",{method:"POST",body:JSON.stringify({user_id:state.profile.id,event_type:"assistant.replied",entity_type:"conversation",entity_id:state.conversationId,details:{agent:state.selectedAgent}}),prefer:"return=minimal"});toast("Conversation et mission enregistrées.")}catch(error){addMessage("Votre demande a été conservée si l'enregistrement a abouti. Moteur IA : "+(error.message||"connexion impossible"),"assistant");toast("Vérifiez la configuration du moteur IA.")}finally{send.disabled=false;send.textContent="↑";render()}});
 function render(){const pending=state.approvals.filter(x=>x.status==="pending").length;$("#missionStat").textContent=state.missions.length;$("#pendingStat").textContent=pending;$("#doneStat").textContent=state.done;$("#approvalCount").textContent=pending;const missionList=$("#missionList");missionList.innerHTML="";if(!state.missions.length)missionList.innerHTML='<div class="empty-state"><span>▤</span><b>Aucune mission créée</b><small>Commencez une conversation pour définir votre première mission.</small></div>';state.missions.forEach(m=>{const row=document.createElement("div");row.className="table-row";const info=document.createElement("div"),b=document.createElement("b"),sm=document.createElement("small");b.textContent=m.title;sm.textContent=(m.agent_slug||"Assistant")+" · "+new Date(m.created_at).toLocaleString("fr-FR");info.append(b,document.createElement("br"),sm);const status=document.createElement("span");status.textContent=m.status;row.append(info,status);missionList.append(row)});const approvalList=$("#approvalList");approvalList.innerHTML="";if(!pending)approvalList.innerHTML='<div class="empty-state"><span>✓</span><b>Aucune demande en attente</b><small>Les validations proposées par les futures intégrations apparaîtront ici.</small></div>';state.approvals.filter(a=>a.status==="pending").forEach(a=>{const row=document.createElement("div");row.className="table-row";const info=document.createElement("div"),b=document.createElement("b"),sm=document.createElement("small");b.textContent=a.title;sm.textContent=a.action_type;info.append(b,document.createElement("br"),sm);row.append(info);approvalList.append(row)});const history=$("#historyList"),recent=$("#recentActivity");history.innerHTML="";recent.innerHTML="";const entries=state.missions.map(m=>({title:"Mission créée",detail:m.title,time:m.created_at}));if(!entries.length){history.innerHTML='<div class="empty-state"><span>◷</span><b>Historique vide</b><small>Vos activités apparaîtront ici.</small></div>';recent.innerHTML='<div class="empty-state"><span>◷</span><b>Aucune activité pour le moment</b><small>Vos missions et validations apparaîtront ici.</small></div>'}entries.forEach((h,i)=>{const row=document.createElement("div");row.className="table-row";const left=document.createElement("div"),b=document.createElement("b"),sm=document.createElement("small"),time=document.createElement("span");b.textContent=h.title;sm.textContent=h.detail;time.textContent=new Date(h.time).toLocaleString("fr-FR");left.append(b,document.createElement("br"),sm);row.append(left,time);history.append(row);if(i<3)recent.append(row.cloneNode(true))})}
+
+let githubLoaded=false;
+async function githubRequest(path){
+  const response=await fetch(API_BASE+path,{headers:{"Authorization":"Bearer "+session.access_token}});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||"Impossible de joindre GitHub.");
+  return data;
+}
+async function loadGitHubWorkspace(){
+  if(githubLoaded)return;
+  $("#githubStatusText").textContent="Vérification de la connexion…";
+  $("#githubStatusPill").textContent="Vérification";
+  try{
+    const status=await githubRequest("/api/github/status");
+    if(!status.connected)throw new Error(status.message||"Jeton GitHub absent.");
+    $("#githubStatusText").textContent="Le serveur NDIAYE AI possède un jeton GitHub configuré. Accès en lecture seule.";
+    $("#githubStatusPill").textContent="Configuré";
+    const result=await githubRequest("/api/github/repos");
+    const select=$("#githubRepo");select.innerHTML="";
+    (result.repositories||[]).forEach(repo=>{
+      const option=document.createElement("option");option.value=repo.full_name;option.textContent=repo.full_name+(repo.private?" · privé":"");select.append(option);
+    });
+    if(!select.options.length)throw new Error("Aucun dépôt accessible. Vérifiez que le jeton autorise le dépôt souhaité.");
+    githubLoaded=true;
+    $("#githubFileMeta").textContent=(result.repositories.length)+" dépôt(s) accessible(s).";
+  }catch(error){
+    $("#githubStatusText").textContent=error.message;
+    $("#githubStatusPill").textContent="À vérifier";
+    $("#githubRepo").innerHTML='<option value="">Aucun dépôt disponible</option>';
+    toast(error.message);
+  }
+}
+$("#githubReadBtn").addEventListener("click",async()=>{
+  const repo=$("#githubRepo").value,path=$("#githubPath").value.trim();
+  if(!repo||!path){toast("Choisissez un dépôt et un fichier.");return}
+  const button=$("#githubReadBtn");button.disabled=true;button.textContent="Lecture…";
+  try{
+    const data=await githubRequest("/api/github/file?repo="+encodeURIComponent(repo)+"&path="+encodeURIComponent(path));
+    $("#githubFileMeta").textContent=data.repository+" / "+data.path+" · SHA "+data.sha;
+    $("#githubFileContent").textContent=data.content;
+    toast("Fichier chargé en lecture seule.");
+  }catch(error){$("#githubFileMeta").textContent="Lecture impossible";$("#githubFileContent").textContent=error.message;toast(error.message)}
+  finally{button.disabled=false;button.textContent="Lire le fichier ↗"}
+});
+
 (async function init(){try{const saved=localStorage.getItem("ndiaye_ai_session");if(saved){session=JSON.parse(saved);await enterApp();return}}catch(e){localStorage.removeItem("ndiaye_ai_session");session=null}showAuth()})();

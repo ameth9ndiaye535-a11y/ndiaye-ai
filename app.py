@@ -280,3 +280,158 @@ def github_read_file():
         })
     except requests.RequestException:
         return jsonify({"error": "Impossible de joindre GitHub pour le moment."}), 502
+
+# Agent execution v1: prepare reviewable website files, then save to an isolated branch.
+def github_repo_accessible(headers, repository):
+    try:
+        response = requests.get(GITHUB_API + "/repos/" + repository, headers=headers, timeout=15)
+        return response.json() if response.status_code == 200 else None
+    except requests.RequestException:
+        return None
+
+@app.post("/api/agents/generate-website")
+def generate_website_proposal():
+    if not authenticated_user():
+        return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
+    payload = request.get_json(silent=True) or {}
+    task, repository = payload.get("task", ""), payload.get("repository", "")
+    if not isinstance(task, str) or not task.strip() or len(task) > 5000:
+        return jsonify({"error": "Décrivez une mission de 1 à 5 000 caractères."}), 400
+    if not isinstance(repository, str) or repository.count("/") != 1 or len(repository) > 200:
+        return jsonify({"error": "Choisissez un dépôt GitHub valide."}), 400
+    headers = github_headers()
+    if not headers:
+        return jsonify({"error": "GITHUB_TOKEN absent sur Render. Configurez-le avant d'exécuter une mission."}), 503
+    repo_info = github_repo_accessible(headers, repository)
+    if not repo_info:
+        return jsonify({"error": "Le dépôt est inaccessible avec le jeton GitHub configuré."}), 403
+    groq_key = os.getenv("GROQ_API_KEY")
+    if not groq_key:
+        return jsonify({"error": "GROQ_API_KEY n'est pas configurée sur Render."}), 503
+    existing = {}
+    for filename in ("index.html", "style.css", "app.js"):
+        try:
+            current = requests.get(GITHUB_API + "/repos/" + repository + "/contents/" + filename,
+                headers=headers, params={"ref": repo_info.get("default_branch", "main")}, timeout=12)
+            if current.status_code == 200:
+                import base64
+                existing[filename] = base64.b64decode(current.json().get("content", "")).decode("utf-8", errors="replace")[:6500]
+        except (requests.RequestException, ValueError):
+            pass
+    system_prompt = (
+        "Tu es une équipe d'agents IA qui EXÉCUTE une mission de création ou amélioration de site web. "
+        "Produis des fichiers prêts à tester, pas un tutoriel. Réponds uniquement par JSON valide, sans Markdown, "
+        'de forme {"summary":"...","agents":[{"name":"...","work":"..."}],"files":[{"path":"index.html","content":"..."}]}. '
+        "Fournis exactement index.html, style.css et app.js, complets et cohérents. HTML/CSS/JavaScript natifs, "
+        "responsive mobile et ordinateur, accessibilité, navigation et interactions fonctionnelles. "
+        "Pas de Shopify, pas de framework payant, pas de dépendance obligatoire. "
+        "N'invente aucun téléphone, adresse, e-mail, témoignage, avis client ou prix non fourni. "
+        "Conserve les fonctionnalités utiles visibles dans les fichiers existants. "
+        "Ne touche pas aux bases de données, ne supprime aucune donnée et n'ajoute aucune clé secrète. "
+        "Le résultat sera sauvegardé sur une branche séparée, jamais fusionné automatiquement."
+    )
+    user_prompt = "DÉPÔT: " + repository + "\nMISSION: " + task + "\nCONTENU EXISTANT (contexte):\n" + json.dumps(existing, ensure_ascii=False)
+    try:
+        response = requests.post(GROQ_CHAT_URL,
+            headers={"Authorization": "Bearer " + groq_key, "Content-Type": "application/json"},
+            json={"model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+                  "messages":[{"role":"system","content":system_prompt},{"role":"user","content":user_prompt}],
+                  "temperature":0.25,"max_completion_tokens":6500}, timeout=100)
+        body = response.json()
+        if response.status_code >= 400:
+            raise RuntimeError("Le moteur IA a refusé la génération. Vérifiez les crédits ou limites Groq.")
+        raw = body.get("choices",[{}])[0].get("message",{}).get("content","")
+        start, end = raw.find("{"), raw.rfind("}")
+        if start < 0 or end <= start:
+            raise ValueError("Le moteur IA n'a pas renvoyé un JSON exploitable.")
+        generated = json.loads(raw[start:end+1])
+        normalized = {}
+        for item in generated.get("files", []):
+            if isinstance(item, dict) and item.get("path") in ("index.html","style.css","app.js") and isinstance(item.get("content"),str) and len(item["content"]) <= 60000:
+                normalized[item["path"]] = item["content"]
+        if set(normalized) != {"index.html","style.css","app.js"}:
+            raise ValueError("La génération est incomplète : les trois fichiers web requis n'ont pas été produits.")
+        return jsonify({"summary":str(generated.get("summary","Proposition générée."))[:1000],
+            "agents":generated.get("agents",[])[:6],
+            "files":[{"path":n,"content":normalized[n]} for n in ("index.html","style.css","app.js")],
+            "repository":repository,"base_branch":repo_info.get("default_branch","main")})
+    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError, RuntimeError) as error:
+        app.logger.warning("Website proposal generation failed: %s", str(error)[:300])
+        return jsonify({"error":str(error) or "La génération a échoué. Réessayez."}), 502
+
+@app.post("/api/agents/commit-proposal")
+def commit_website_proposal():
+    if not authenticated_user():
+        return jsonify({"error":"Session invalide. Reconnectez-vous."}), 401
+    payload = request.get_json(silent=True) or {}
+    repository, base_branch, files = payload.get("repository",""), payload.get("base_branch",""), payload.get("files",[])
+    if not isinstance(repository,str) or repository.count("/") != 1 or not isinstance(base_branch,str) or not base_branch:
+        return jsonify({"error":"Dépôt ou branche de base invalide."}), 400
+    allowed = {"index.html","style.css","app.js"}
+    normalized = {}
+    if not isinstance(files,list) or len(files) != 3:
+        return jsonify({"error":"La proposition doit contenir exactement trois fichiers."}), 400
+    for item in files:
+        if not isinstance(item,dict) or item.get("path") not in allowed or not isinstance(item.get("content"),str) or len(item["content"]) > 60000:
+            return jsonify({"error":"Un fichier de la proposition est invalide."}), 400
+        normalized[item["path"]] = item["content"]
+    if set(normalized) != allowed:
+        return jsonify({"error":"Les trois fichiers attendus sont requis."}), 400
+    headers = github_headers()
+    if not headers:
+        return jsonify({"error":"GITHUB_TOKEN absent sur Render."}), 503
+    repo_info = github_repo_accessible(headers, repository)
+    if not repo_info or repo_info.get("default_branch") != base_branch:
+        return jsonify({"error":"Le dépôt ou sa branche principale a changé. Rechargez la proposition."}), 409
+    try:
+        base = requests.get(GITHUB_API + "/repos/" + repository + "/git/ref/heads/" + requests.utils.quote(base_branch, safe=""), headers=headers, timeout=15)
+        if base.status_code != 200:
+            return jsonify({"error":"Impossible de lire la branche principale du dépôt."}), 502
+        import time, base64
+        branch = "ndiaye-ai/mission-" + str(int(time.time()))
+        created = requests.post(GITHUB_API + "/repos/" + repository + "/git/refs", headers=headers,
+            json={"ref":"refs/heads/" + branch,"sha":base.json()["object"]["sha"]}, timeout=20)
+        if created.status_code >= 400:
+            return jsonify({"error":"GitHub n'a pas pu créer la branche de travail."}), 502
+        for filename in ("index.html","style.css","app.js"):
+            url = GITHUB_API + "/repos/" + repository + "/contents/" + filename
+            current = requests.get(url, headers=headers, params={"ref":branch}, timeout=15)
+            data = {"message":"NDIAYE AI: préparer " + filename,
+                "content":base64.b64encode(normalized[filename].encode("utf-8")).decode("ascii"),"branch":branch}
+            if current.status_code == 200:
+                data["sha"] = current.json()["sha"]
+            elif current.status_code != 404:
+                return jsonify({"error":"Lecture impossible de " + filename + " sur la branche isolée."}), 502
+            written = requests.put(url, headers=headers, json=data, timeout=25)
+            if written.status_code >= 400:
+                app.logger.warning("GitHub write failed for %s: HTTP %s", filename, written.status_code)
+                return jsonify({"error":"GitHub n'a pas pu enregistrer " + filename + " sur la branche isolée."}), 502
+        return jsonify({"status":"branch_created","repository":repository,"branch":branch,"base_branch":base_branch,
+            "compare_url":"https://github.com/" + repository + "/compare/" + base_branch + "..." + branch,
+            "message":"Fichiers enregistrés sur une branche isolée. Rien n'a été fusionné ni publié."})
+    except requests.RequestException:
+        return jsonify({"error":"Connexion GitHub interrompue pendant l'enregistrement. Vérifiez la branche avant de recommencer."}), 502
+
+@app.post("/api/agents/open-draft-pr")
+def open_draft_pull_request():
+    if not authenticated_user():
+        return jsonify({"error":"Session invalide. Reconnectez-vous."}), 401
+    payload = request.get_json(silent=True) or {}
+    repository, branch, base_branch = payload.get("repository",""), payload.get("branch",""), payload.get("base_branch","")
+    if not isinstance(repository,str) or repository.count("/") != 1 or not isinstance(branch,str) or not branch.startswith("ndiaye-ai/mission-") or not isinstance(base_branch,str) or not base_branch:
+        return jsonify({"error":"Branche ou dépôt invalide."}), 400
+    headers = github_headers()
+    if not headers:
+        return jsonify({"error":"GITHUB_TOKEN absent sur Render."}), 503
+    if not github_repo_accessible(headers, repository):
+        return jsonify({"error":"Dépôt inaccessible."}), 403
+    try:
+        result = requests.post(GITHUB_API + "/repos/" + repository + "/pulls", headers=headers,
+            json={"title":"Proposition NDIAYE AI — amélioration du site","head":branch,"base":base_branch,
+                "body":"Proposition préparée par les agents NDIAYE AI. Vérifiez les changements et les tests avant toute fusion. Aucune fusion ni publication automatique.","draft":True}, timeout=20)
+        body = result.json()
+        if result.status_code >= 400:
+            return jsonify({"error":"GitHub n'a pas pu ouvrir la demande de revue. Vérifiez si une PR existe déjà."}), 502
+        return jsonify({"status":"draft_pr_created","url":body.get("html_url"),"number":body.get("number")})
+    except requests.RequestException:
+        return jsonify({"error":"Impossible de contacter GitHub pour ouvrir la demande de revue."}), 502

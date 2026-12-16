@@ -337,19 +337,35 @@ def generate_website_proposal():
     generated_files = {}
     summaries = []
     try:
+        # Chaque spécialiste livre directement son fichier : pas de JSON imposé au modèle.
+        # Cela évite l'erreur Groq HTTP 400 liée au mode JSON.
+        file_specs = {
+            "index.html": {
+                "role": "Architecte HTML et intégrateur",
+                "instruction": "Construis une page HTML5 complète, sémantique et accessible. Prévois les bonnes zones, titres, navigation, contenu, formulaires si utiles, métadonnées SEO et liens vers style.css et app.js. Le HTML doit être utilisable immédiatement."
+            },
+            "style.css": {
+                "role": "Designer UX/UI et intégrateur CSS",
+                "instruction": "Crée une feuille CSS complète et soignée, cohérente avec le HTML. Priorité à une finition professionnelle, responsive mobile/tablette/ordinateur, accessibilité, états hover/focus, variables CSS et animations sobres. Aucun framework externe."
+            },
+            "app.js": {
+                "role": "Développeur JavaScript",
+                "instruction": "Crée un JavaScript complet sans dépendance. Implémente les interactions réellement présentes dans le HTML : menu mobile, formulaires et validations, boutons, navigation et interactions utiles. Protège les sélecteurs facultatifs et évite les erreurs à l'exécution."
+            }
+        }
         for filename, spec in file_specs.items():
-            previous = existing.get(spec["existing_key"], "")
+            previous = existing.get(filename, "")
             prompt = (
-                "Mission du site : " + task.strip() + "\n"
-                "Dépôt : " + repository + "\n"
-                "Fichier à produire : " + filename + " (" + spec["role"] + ").\n"
+                "MISSION DU SITE : " + task.strip() + "\n"
+                "DÉPÔT : " + repository + "\n"
+                "TON RÔLE : " + spec["role"] + "\n"
                 + spec["instruction"] + "\n"
-                + "Respecte les autres fichiers : HTML référence style.css et app.js; CSS cible les classes et IDs HTML; JS cible les éléments HTML. "
+                + "Coordonne implicitement ton travail avec les deux autres spécialistes : mêmes noms de classes, IDs, liens et composants. "
                 + "Ne fabrique pas de coordonnées, prix, avis, témoignages ou informations absentes. "
-                + "Conserve les éléments utiles du fichier existant ci-dessous, en les améliorant si nécessaire. "
-                + 'Réponds uniquement avec un objet JSON valide de la forme {"content":"contenu intégral du fichier"}. '
-                + "Pas de Markdown, pas de balises de code, pas de texte hors JSON. Le contenu doit être complet, pas un extrait."
-                + "\nFICHIER EXISTANT (peut être vide) :\n" + previous[:1200]
+                + "Conserve les éléments utiles du fichier existant et améliore-les. "
+                + "Réponds UNIQUEMENT par le contenu intégral du fichier demandé. "
+                + "Pas de JSON, pas de Markdown, pas de balises de code, pas d'explication.\n"
+                + "FICHIER EXISTANT (peut être vide) :\n" + previous[:1200]
             )
             response = requests.post(
                 GROQ_CHAT_URL,
@@ -357,12 +373,11 @@ def generate_website_proposal():
                 json={
                     "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
                     "messages": [
-                        {"role": "system", "content": "Tu es un développeur web senior. Tu livres un seul fichier de production à la fois. La sortie doit être du JSON strict."},
+                        {"role": "system", "content": "Tu es un spécialiste senior de production web. Tu livres un fichier complet, propre et directement exploitable. Respecte strictement le format demandé."},
                         {"role": "user", "content": prompt}
                     ],
-                    "temperature": 0.15,
-                    "max_completion_tokens": 1500,
-                    "response_format": {"type": "json_object"}
+                    "temperature": 0.2,
+                    "max_completion_tokens": 1500
                 },
                 timeout=100
             )
@@ -382,33 +397,75 @@ def generate_website_proposal():
             choices = body.get("choices", []) if isinstance(body, dict) else []
             choice = choices[0] if choices else {}
             message = choice.get("message", {}) if isinstance(choice, dict) else {}
-            raw = message.get("content", "") if isinstance(message, dict) else ""
-            if not isinstance(raw, str) or not raw.strip():
-                raise ValueError("Groq a renvoyé une réponse vide pour " + filename + ".")
-            try:
-                parsed = json.loads(raw)
-            except json.JSONDecodeError as parse_error:
-                app.logger.warning("Invalid JSON for %s (finish_reason=%s, chars=%s)", filename, choice.get("finish_reason", "unknown"), len(raw))
-                raise ValueError("La réponse JSON de " + filename + " est incomplète. Relancez la mission.") from parse_error
-            content = parsed.get("content") if isinstance(parsed, dict) else None
-            if not isinstance(content, str) or len(content.strip()) < 80 or len(content) > 60000:
-                raise ValueError("Le fichier " + filename + " est vide, trop court ou trop volumineux. Aucun résultat incomplet n'a été accepté.")
+            content = message.get("content", "") if isinstance(message, dict) else ""
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError("Le spécialiste " + spec["role"] + " a renvoyé une réponse vide pour " + filename + ".")
+            if choice.get("finish_reason") == "length":
+                raise ValueError("Le fichier " + filename + " a été coupé par la limite de génération. Aucun résultat incomplet n'a été accepté.")
+            content = content.strip()
+            if content.startswith("```"):
+                content = content.split("\n", 1)[-1]
+                if content.endswith("```"):
+                    content = content[:-3].strip()
+            if len(content) < 80 or len(content) > 60000:
+                raise ValueError("Le fichier " + filename + " est vide, trop court ou trop volumineux.")
             if filename == "index.html" and ("<html" not in content.lower() or "<body" not in content.lower()):
                 raise ValueError("Le fichier index.html ne contient pas une page HTML complète.")
             if filename == "style.css" and "{" not in content:
-                raise ValueError("Le fichier style.css ne contient pas de règles CSS valides.")
+                raise ValueError("Le fichier style.css ne contient pas de règles CSS.")
             if filename == "app.js" and not any(token in content for token in ("addEventListener", "querySelector", "document.")):
-                raise ValueError("Le fichier app.js ne semble pas contenir de logique JavaScript fonctionnelle.")
+                raise ValueError("Le fichier app.js ne semble pas contenir de logique JavaScript.")
             generated_files[filename] = content
-            summaries.append(filename + " : généré et contrôlé")
+            summaries.append(spec["role"] + " : " + filename + " produit et contrôlé")
+
         if set(generated_files) != set(file_specs):
-            raise ValueError("La génération n'a pas produit les trois fichiers requis. Aucun résultat partiel n'a été transmis.")
+            raise ValueError("Les trois spécialistes n'ont pas livré tous les fichiers. Aucun résultat partiel n'a été transmis.")
+
+        # Un quatrième agent QA vérifie la cohérence entre les trois livrables.
+        qa_prompt = (
+            "Tu es l'auditeur QA senior de NDIAYE AI. Vérifie la cohérence des trois fichiers : "
+            "liens HTML vers CSS/JS, sélecteurs JS présents dans le HTML, responsive, accessibilité, "
+            "erreurs manifestes, absence de contenu inventé et complétude. "
+            "Si tout est acceptable, réponds exactement VALIDÉ. Sinon, réponds À_CORRIGER suivi de 1 à 3 défauts bloquants, très courts.\n\n"
+            "MISSION : " + task.strip()[:900] + "\n\n"
+            "HTML :\n" + generated_files["index.html"][:6500] + "\n\n"
+            "CSS :\n" + generated_files["style.css"][:6500] + "\n\n"
+            "JS :\n" + generated_files["app.js"][:6500]
+        )
+        qa_response = requests.post(
+            GROQ_CHAT_URL,
+            headers={"Authorization": "Bearer " + groq_key, "Content-Type": "application/json"},
+            json={
+                "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+                "messages": [
+                    {"role": "system", "content": "Tu es un testeur qualité web exigeant. Tu ne réécris pas les fichiers. Tu émets uniquement le verdict demandé."},
+                    {"role": "user", "content": qa_prompt}
+                ],
+                "temperature": 0,
+                "max_completion_tokens": 250
+            },
+            timeout=100
+        )
+        try:
+            qa_body = qa_response.json()
+        except ValueError:
+            qa_body = {}
+        if qa_response.status_code >= 400:
+            raise RuntimeError("Le contrôle qualité IA a échoué (HTTP " + str(qa_response.status_code) + "). Les fichiers ne sont pas livrés.")
+        qa_choices = qa_body.get("choices", [])
+        qa_message = qa_choices[0].get("message", {}) if qa_choices else {}
+        qa_verdict = qa_message.get("content", "").strip() if isinstance(qa_message, dict) else ""
+        if not qa_verdict.upper().startswith("VALIDÉ"):
+            app.logger.warning("QA blocked website proposal: %s", qa_verdict[:300])
+            raise ValueError("Le contrôleur qualité a détecté un problème : " + (qa_verdict[:300] or "verdict vide") + ". Aucun résultat n'a été livré.")
+        summaries.append("Agent QA : cohérence des trois fichiers validée")
         return jsonify({
-            "summary": "Les trois fichiers ont été générés séparément puis contrôlés : " + "; ".join(summaries) + ".",
+            "summary": "Trois spécialistes ont produit les fichiers, puis un quatrième agent QA a contrôlé leur cohérence : " + "; ".join(summaries) + ".",
             "agents": [
-                {"name": "Développeur HTML", "work": "Structure et contenu de la page générés."},
-                {"name": "Designer CSS", "work": "Style responsive généré."},
-                {"name": "Développeur JavaScript", "work": "Interactions et comportements générés."}
+                {"name": "Architecte HTML", "work": "Structure, accessibilité et intégration HTML."},
+                {"name": "Designer UX/UI CSS", "work": "Design responsive et cohérence visuelle."},
+                {"name": "Développeur JavaScript", "work": "Interactions et comportements."},
+                {"name": "Auditeur QA", "work": "Contrôle croisé des trois fichiers avant livraison."}
             ],
             "files": [{"path": name, "content": generated_files[name]} for name in ("index.html", "style.css", "app.js")],
             "repository": repository,

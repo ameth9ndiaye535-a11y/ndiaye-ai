@@ -52,7 +52,7 @@ $("#labRunBtn").addEventListener("click",async()=>{
  $("#labResult").hidden=true;
  try{
   const result=await agentApi("/api/agents/test",{agent});
-  $("#labScore").textContent=result.score+"/20";
+  $("#labScore").textContent=Number.isFinite(result.score)?result.score+"/20":"Non noté";
   $("#labVerdict").textContent=result.verdict;
   $("#labTask").textContent=result.task;
   $("#labAnswer").textContent=result.answer;

@@ -160,3 +160,12 @@ body{position:relative}
 .integration-pill.is-ok{color:#b8e4c4;background:#173323;border:1px solid #285d3c}
 .integration-pill.is-error{color:#f1c0a9;background:#3a211b;border:1px solid #704033}
 @media(max-width:760px){.integration-results{grid-template-columns:1fr}.integration-panel .github-status-row{display:grid;gap:14px}.integration-panel .github-status-row button{width:100%}}
+
+/* Espace GitHub : état réel, actualisation et informations du dépôt */
+.github-status-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.github-status-actions button{border:1px solid #5b4b2e;background:#17140f;border-radius:7px;padding:9px 12px;color:#e3c782;font-size:10px;cursor:pointer}
+.github-status-actions button:disabled{opacity:.55;cursor:wait}
+.github-repo-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px 12px;border:1px solid #39332a;border-radius:7px;background:#11110f;color:#aaa394;font-size:10px;line-height:1.5}
+.github-repo-meta a{color:#e3c782;text-decoration:none}
+.github-repo-meta a:hover{text-decoration:underline}
+@media(max-width:600px){.github-status-actions{width:100%;justify-content:space-between}.github-status-actions button{min-height:36px}}

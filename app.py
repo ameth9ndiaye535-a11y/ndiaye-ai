@@ -9,7 +9,7 @@ allowed_origins = [
     "http://localhost:5500",
     "http://127.0.0.1:5500",
 ]
-CORS(app, resources={r"/api/*": {"origins": allowed_origins}})
+CORS(app, resources={r"/api/*": {"origins": allowed_origins}}, allow_headers=["Content-Type", "Authorization"])
 
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -110,3 +110,103 @@ def chat():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.getenv("PORT", "10000")))
+
+# GitHub integration: authenticated, read-only foundation. Token stays on Render.
+SUPABASE_URL = "https://rrzqbhmrcbwistqykwyi.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_5z4bXXBvYPKjdairsjNiKQ_M66iJg8T"
+GITHUB_API = "https://api.github.com"
+
+def authenticated_user():
+    auth = request.headers.get("Authorization", "")
+    if not auth.startswith("Bearer "):
+        return None
+    try:
+        check = requests.get(
+            SUPABASE_URL + "/auth/v1/user",
+            headers={"apikey": SUPABASE_PUBLISHABLE_KEY, "Authorization": auth},
+            timeout=10,
+        )
+        return check.json() if check.status_code == 200 else None
+    except requests.RequestException:
+        return None
+
+def github_headers():
+    token = os.getenv("GITHUB_TOKEN")
+    if not token:
+        return None
+    return {
+        "Authorization": "Bearer " + token,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+
+@app.get("/api/github/status")
+def github_status():
+    if not authenticated_user():
+        return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
+    connected = bool(os.getenv("GITHUB_TOKEN"))
+    return jsonify({
+        "connected": connected,
+        "mode": "read-only",
+        "message": "GitHub connecté." if connected else
+                   "Ajoutez GITHUB_TOKEN dans les variables Render pour activer la lecture GitHub."
+    })
+
+@app.get("/api/github/repos")
+def github_repositories():
+    if not authenticated_user():
+        return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
+    headers = github_headers()
+    if not headers:
+        return jsonify({"error": "Connexion GitHub non configurée. Ajoutez GITHUB_TOKEN dans Render."}), 503
+    try:
+        result = requests.get(
+            GITHUB_API + "/user/repos",
+            headers=headers,
+            params={"sort": "updated", "per_page": 50, "affiliation": "owner,collaborator"},
+            timeout=15,
+        )
+        if result.status_code >= 400:
+            return jsonify({"error": "GitHub a refusé la demande. Vérifiez les autorisations du jeton."}), 502
+        repos = [{
+            "full_name": item.get("full_name"),
+            "private": item.get("private"),
+            "default_branch": item.get("default_branch"),
+            "html_url": item.get("html_url"),
+            "updated_at": item.get("updated_at"),
+        } for item in result.json()]
+        return jsonify({"repositories": repos})
+    except requests.RequestException:
+        return jsonify({"error": "Impossible de joindre GitHub pour le moment."}), 502
+
+@app.get("/api/github/file")
+def github_read_file():
+    if not authenticated_user():
+        return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
+    headers = github_headers()
+    if not headers:
+        return jsonify({"error": "Connexion GitHub non configurée. Ajoutez GITHUB_TOKEN dans Render."}), 503
+    repository = request.args.get("repo", "").strip()
+    path = request.args.get("path", "").strip()
+    ref = request.args.get("ref", "").strip()
+    if not repository or repository.count("/") != 1 or not path or path.startswith("/") or ".." in path.split("/"):
+        return jsonify({"error": "Dépôt ou chemin de fichier invalide."}), 400
+    url = GITHUB_API + "/repos/" + repository + "/contents/" + requests.utils.quote(path, safe="/")
+    try:
+        result = requests.get(url, headers=headers, params={"ref": ref} if ref else None, timeout=15)
+        if result.status_code == 404:
+            return jsonify({"error": "Fichier introuvable ou accès refusé."}), 404
+        if result.status_code >= 400:
+            return jsonify({"error": "GitHub a refusé la lecture du fichier."}), 502
+        item = result.json()
+        if item.get("type") != "file":
+            return jsonify({"error": "Le chemin demandé ne correspond pas à un fichier."}), 400
+        import base64
+        content = base64.b64decode(item.get("content", "")).decode("utf-8", errors="replace")
+        return jsonify({
+            "repository": repository, "path": item.get("path"),
+            "sha": item.get("sha"), "content": content,
+            "html_url": item.get("html_url"),
+        })
+    except requests.RequestException:
+        return jsonify({"error": "Impossible de joindre GitHub pour le moment."}), 502

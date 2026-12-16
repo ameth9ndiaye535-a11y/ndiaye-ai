@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261216audit4">
+  <link rel="stylesheet" href="style.css?v=20261216githubfix1">
 </head>
 <body>
   <section class="auth-screen" id="authScreen">
@@ -151,8 +151,8 @@
         <section class="view" id="view-github">
           <div class="section-title"><div><div class="eyebrow">CONNEXION DÉVELOPPEMENT</div><h2>Espace <em>GitHub</em></h2><p>Les agents préparent les fichiers sur une branche isolée, puis ouvrent une demande de revue après votre accord.</p></div></div>
           <div class="panel github-panel">
-            <div class="github-status-row"><div><h3>Connexion GitHub</h3><p id="githubStatusText">Vérification de la connexion…</p></div><span class="github-pill" id="githubStatusPill">Vérification</span></div>
-            <div class="github-controls"><label for="githubRepo">Dépôt autorisé</label><select id="githubRepo"><option value="">Chargement des dépôts…</option></select><label for="githubPath">Chemin du fichier</label><div class="github-path-row"><input id="githubPath" value="app.py" placeholder="ex. app.py ou src/index.js"><button class="gold-button" id="githubReadBtn" type="button">Lire le fichier ↗</button></div></div>
+            <div class="github-status-row"><div><h3>Connexion GitHub</h3><p id="githubStatusText">Vérification réelle du jeton et des accès GitHub…</p></div><div class="github-status-actions"><span class="github-pill" id="githubStatusPill">Vérification</span><button class="text-button" id="githubRefreshBtn" type="button">Actualiser ↻</button></div></div>
+            <div class="github-controls"><label for="githubRepo">Dépôt autorisé</label><select id="githubRepo"><option value="">Chargement des dépôts…</option></select><div class="github-repo-meta" id="githubRepoMeta">Les informations du dépôt apparaîtront ici.</div><label for="githubPath">Chemin du fichier à consulter</label><div class="github-path-row"><input id="githubPath" value="app.py" placeholder="ex. app.py ou src/index.js"><button class="gold-button" id="githubReadBtn" type="button">Lire le fichier ↗</button></div></div>
             <div class="github-file-meta" id="githubFileMeta">Aucun fichier chargé.</div>
             <pre class="github-file-content" id="githubFileContent">Les fichiers seront affichés ici après sélection.</pre>
             <div class="agent-execution" id="orchestrationPanel">
@@ -179,6 +179,6 @@
     </main>
   </div>
   <div class="toast" id="toast"></div>
-  <script src="app.js?v=20261216connections1"></script>
+  <script src="app.js?v=20261216githubfix1"></script>
 </body>
 </html>

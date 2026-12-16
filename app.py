@@ -397,7 +397,6 @@ ORCHESTRATION_ROLES = {
     "backend": "Développeur backend/API senior : logique serveur, contrats API, validation et erreurs.",
     "security": "Auditeur sécurité : authentification, autorisations, secrets, entrées et données.",
     "ux": "Designer UX/UI : parcours, clarté, états d'erreur, clavier et mobile.",
-    "qa": "Auditeur QA indépendant : recherche les défauts, vérifie les critères et bloque si les preuves manquent.",
     "integrations": "Spécialiste intégrations : GitHub, Supabase, Groq, quotas, reprises et cohérence des échanges."
 }
 
@@ -479,7 +478,7 @@ def orchestrate_mission():
             raise RuntimeError("Le COO n'a pas produit un plan exploitable avec 2 ou 3 spécialistes.")
         normalized_tasks = []
         for task in tasks:
-            if not isinstance(task, dict) or task.get("role") not in ORCHESTRATION_ROLES or not isinstance(task.get("task"), str) or not task["task"].strip():
+            if not isinstance(task, dict) or task.get("role") not in ORCHESTRATION_ROLES or task.get("role") in [item["role"] for item in normalized_tasks] or not isinstance(task.get("task"), str) or not task["task"].strip():
                 raise RuntimeError("Le plan COO contient une tâche ou un rôle invalide.")
             normalized_tasks.append({"role": task["role"], "task": task["task"][:1200]})
         criteria = plan.get("acceptance_criteria", [])

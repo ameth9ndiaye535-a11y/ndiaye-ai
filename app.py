@@ -295,15 +295,16 @@ def test_agent():
                          "conseil": "Relancer le test pour obtenir une évaluation complète."}
                 evaluation_fallback = True
             else:
-                grade = {"score": 10, "verdict": "À améliorer", "points_forts": [],
+                grade = {"score": None, "verdict": "Non noté", "points_forts": [],
                          "lacunes": ["Le correcteur automatique n'a pas fourni de note lisible."],
-                         "conseil": "Cette note est provisoire. Relancer le test pour une correction complète."}
+                         "conseil": "Aucune note fiable n'est disponible. Relancer le test pour une correction complète."}
                 evaluation_fallback = True
         else:
             evaluation_fallback = False
-        score = max(0, min(20, int(grade["score"])))
+        score_value = grade.get("score")
+        score = max(0, min(20, int(score_value))) if isinstance(score_value, (int, float)) else None
         verdict = grade.get("verdict", "À améliorer")
-        if verdict not in ("Réussi", "À améliorer", "Échoué"):
+        if verdict not in ("Réussi", "À améliorer", "Échoué", "Non noté"):
             verdict = "À améliorer"
         strengths = grade.get("points_forts", [])
         gaps = grade.get("lacunes", [])

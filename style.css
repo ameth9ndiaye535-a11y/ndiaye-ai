@@ -27,3 +27,68 @@
 .github-file-content{background:#080808;border:1px solid #302a20;border-radius:8px;padding:16px;max-height:520px;overflow:auto;white-space:pre;tab-size:2;font:11px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;color:#ded8cb}
 .github-note{display:block;color:#898274;font-size:9px;line-height:1.6;margin-top:12px}
 @media(max-width:600px){.github-panel{padding:15px}.github-path-row{flex-direction:column}.github-path-row .gold-button{height:40px}.github-file-content{font-size:10px;max-height:400px}}
+
+
+/* Scrolling and viewport stability */
+html{
+  min-height:100%;
+  overflow-x:hidden;
+  scroll-behavior:smooth;
+  -webkit-text-size-adjust:100%;
+}
+body{
+  min-height:100vh;
+  min-height:100dvh;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior-y:contain;
+}
+.app-shell{
+  min-height:100vh;
+  min-height:100dvh;
+  align-items:stretch;
+}
+.sidebar{
+  height:100vh;
+  height:100dvh;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#5b4b2e transparent;
+}
+.main{
+  min-height:100vh;
+  min-height:100dvh;
+}
+.content{
+  width:100%;
+  overflow:visible;
+}
+.view.active{
+  min-width:0;
+}
+.github-file-content,
+.messages{
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+@media(max-width:700px){
+  .sidebar{
+    padding-bottom:max(18px,env(safe-area-inset-bottom));
+  }
+  .main{
+    width:100%;
+    min-height:100dvh;
+  }
+  .content{
+    padding-bottom:max(24px,env(safe-area-inset-bottom));
+  }
+  .welcome-row,
+  .section-title{
+    min-width:0;
+  }
+  .github-status-row{
+    align-items:flex-start;
+  }
+}

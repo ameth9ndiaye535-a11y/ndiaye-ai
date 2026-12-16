@@ -247,7 +247,8 @@ $("#githubReadBtn").addEventListener("click",async()=>{
   if(!repo||!path){toast("Choisissez un dépôt et un fichier.");return}
   const button=$("#githubReadBtn");button.disabled=true;button.textContent="Lecture…";
   try{
-    const selected=$("#githubRepo").selectedOptions[0];const ref=selected?.dataset.defaultBranch||"";\n    const data=await githubRequest("/api/github/file?repo="+encodeURIComponent(repo)+"&path="+encodeURIComponent(path)+(ref?"&ref="+encodeURIComponent(ref):""));
+    const selected=$("#githubRepo").selectedOptions[0];const ref=selected?.dataset.defaultBranch||"";
+    const data=await githubRequest("/api/github/file?repo="+encodeURIComponent(repo)+"&path="+encodeURIComponent(path)+(ref?"&ref="+encodeURIComponent(ref):""));
     $("#githubFileMeta").textContent=data.repository+" / "+data.path+" · Branche "+(ref||"par défaut")+" · SHA "+data.sha;
     $("#githubFileContent").textContent=data.content;
     toast("Fichier chargé en lecture seule.");

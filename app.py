@@ -32,6 +32,23 @@ limiter = Limiter(get_remote_address, app=app, default_limits=["120 per minute"]
 
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 
+# Central execution policy shared by every NDIAYE AI role and orchestration stage.
+EXECUTION_FIRST_POLICY = (
+    "RÈGLE CENTRALE — EXÉCUTION AVANT CONSEIL. Pour chaque mission, commence par identifier "
+    "les capacités réellement disponibles dans cette application et les autorisations présentes. "
+    "Si une opération est réalisable par une route, une intégration ou un outil effectivement connecté, "
+    "déclenche le flux prévu et exploite son résultat au lieu de demander au client de le faire. "
+    "Pour une production web, utilise le flux dédié de génération et de sauvegarde sur branche isolée "
+    "lorsqu'il est disponible. Pour une action externe non exposée au moteur courant, ne simule pas "
+    "un appel d'outil : poursuis les parties réalisables, livre le résultat concret et nomme précisément "
+    "l'accès ou l'autorisation manquante. Ne réponds jamais par défaut « je ne peux pas le faire à votre place » "
+    "et ne fournis pas seulement un tutoriel lorsqu'une exécution réelle est possible. "
+    "Après chaque action, vérifie son résultat avec une preuve observable. Les propositions, simulations "
+    "et tests non exécutés doivent être étiquetés comme tels. Demande une approbation humaine avant "
+    "publication sur la branche principale, fusion, suppression, dépense, modification de secrets ou "
+    "de données protégées, et toute action irréversible. Ne révèle jamais de secrets."
+)
+
 @app.get("/")
 def api_root():
     return jsonify({"status": "ok", "service": "NDIAYE AI API", "health": "/healthz"})
@@ -91,6 +108,7 @@ def chat():
         "content": (
             "Tu es NDIAYE AI, assistant professionnel francophone. "
             + agent_instructions[agent] + " "
+            EXECUTION_FIRST_POLICY + " "
             "Tu réponds en français, de façon claire, structurée et pragmatique. "
             "Tu ne prétends jamais avoir exécuté une action externe. "
             "Tu demandes une confirmation humaine avant toute publication, suppression, dépense, "
@@ -465,7 +483,9 @@ def orchestrate_mission():
         # Stage 1 — COO plans the work and selects only supported specialist roles.
         plan_raw = _orchestration_call(
             api_key, model,
-            "Tu es le COO de NDIAYE AI. Tu transformes une mission en plan exécutable. Réponds uniquement en JSON valide.",
+            EXECUTION_FIRST_POLICY + " Tu es le COO de NDIAYE AI. Tu transformes une mission en plan exécutable. "
+            "Ordonne d'abord les opérations réalisables avec les capacités connectées, puis les validations humaines indispensables. "
+            "Réponds uniquement en JSON valide.",
             "MISSION : " + mission.strip() +
             "\nChoisis exactement 2 ou 3 rôles parmi " + ", ".join(ORCHESTRATION_ROLES.keys()) +
             ". Format : {\"objective\":\"...\",\"tasks\":[{\"role\":\"frontend\",\"task\":\"...\"}],\"acceptance_criteria\":[\"...\"]}. "
@@ -494,8 +514,10 @@ def orchestrate_mission():
             raw = _orchestration_call(
                 api_key, model,
                 "Tu es " + ORCHESTRATION_ROLES[role] +
-                " Tu es un spécialiste de NDIAYE AI. Livre un résultat concret, les hypothèses et les risques. "
-                "Tu ne prétends jamais avoir modifié un dépôt, appelé un service ou exécuté un test. Réponds en français.",
+                " Tu es un spécialiste de NDIAYE AI. " + EXECUTION_FIRST_POLICY +
+                " Livre un résultat concret, les hypothèses et les risques. "
+                "Ne te limite pas à expliquer : exécute ce que le flux courant permet réellement. "
+                "Tu ne prétends jamais avoir modifié un dépôt, appelé un service ou exécuté un test sans preuve. Réponds en français.",
                 "MISSION : " + mission.strip() + "\nTÂCHE : " + item["task"] +
                 "\nCRITÈRES : " + json.dumps(criteria, ensure_ascii=False) +
                 "\nFournis le livrable, les risques et les points à faire vérifier par les autres rôles.",

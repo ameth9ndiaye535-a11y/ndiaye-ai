@@ -22,7 +22,7 @@ def request(url, method="GET", body=None, headers=None):
 
 
 class NDIAYEAILiveTests(unittest.TestCase):
-    # 15 live checks; no login, paid API call, write, or user data is used.
+    # 16 live checks; no login, paid API call, write, or user data is used.
 
     def test_01_site_homepage_returns_200(self):
         status, _, _ = request(SITE + "/")
@@ -106,6 +106,14 @@ class NDIAYEAILiveTests(unittest.TestCase):
             API + "/api/agents/generate-website",
             method="POST",
             body={},
+        )
+        self.assertEqual(status, 401)
+
+    def test_16_mission_orchestration_requires_authentication(self):
+        status, _, _ = request(
+            API + "/api/agents/orchestrate",
+            method="POST",
+            body={"mission": "test"},
         )
         self.assertEqual(status, 401)
 

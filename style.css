@@ -100,3 +100,11 @@ body{position:relative}
 .app-shell{height:auto;min-height:100vh;overflow:visible}
 .main{height:auto;min-height:100vh;overflow:visible}
 .content{height:auto;min-height:0;overflow:visible}
+
+
+/* Collaborative AI team */
+.team-agent{border-color:#8f713d;background:linear-gradient(145deg,#211b10,#111110 72%)}
+.team-agent .agent-icon{box-shadow:0 0 22px #c9a45c25}
+.agent-card{display:flex;flex-direction:column;align-items:flex-start}
+.agent-card p{flex:1}
+.agent-card button{margin-top:14px}

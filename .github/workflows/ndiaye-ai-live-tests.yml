@@ -32,25 +32,26 @@ jobs:
       - name: Wait for GitHub Pages and Render deployment
         run: |
           python - <<'PY'
+          import json
           import time
           import urllib.request
 
           checks = [
-              ("https://ameth9ndiaye535-a11y.github.io/ndiaye-ai/app.js", b"signupMode", False),
-              ("https://ameth9ndiaye535-a11y.github.io/ndiaye-ai/style.css", b"prefers-reduced-motion", True),
-              ("https://ndiaye-ai-api.onrender.com/healthz", b'"rate_limit":true', True),
+              ("https://ameth9ndiaye535-a11y.github.io/ndiaye-ai/app.js", "signupMode", False, "text"),
+              ("https://ameth9ndiaye535-a11y.github.io/ndiaye-ai/style.css", "prefers-reduced-motion", True, "text"),
+              ("https://ndiaye-ai-api.onrender.com/healthz", "rate_limit", True, "json"),
           ]
           deadline = time.time() + 300
           last_error = "deployment not ready"
           while time.time() < deadline:
               try:
-                  for url, marker, should_contain in checks:
+                  for url, marker, expected, response_type in checks:
                       with urllib.request.urlopen(url, timeout=25) as response:
                           body = response.read()
                           if response.status != 200:
                               raise RuntimeError(f"{url}: HTTP {response.status}")
-                      present = marker in body
-                      if present != should_contain:
+                      actual = bool(json.loads(body).get(marker)) if response_type == "json" else marker.encode() in body
+                      if actual != expected:
                           raise RuntimeError(f"Waiting for updated asset: {url}")
                   print("Production assets are updated.")
                   break

@@ -171,7 +171,7 @@ def chat():
             reports = []
             for worker_name, worker_instruction in workers:
                 report = groq_call([
-                    {"role": "system", "content": "Tu es un agent spécialisé indépendant de NDIAYE AI. Réponds en français, de façon concise et opérationnelle. Tu réalises uniquement ton analyse spécialisée, pas la synthèse finale. " + worker_instruction},
+                    {"role": "system", "content": "Tu es un agent spécialisé indépendant de NDIAYE AI. Réponds en français, de façon concise et opérationnelle. Tu réalises uniquement ton analyse spécialisée, pas la synthèse finale. N'invente jamais de budget, prix, délai, effectif, fournisseur cloud, conformité ou ressource. Si une donnée manque, écris explicitement À CONFIRMER et sépare les faits des recommandations. " + worker_instruction},
                     *task_context[-3:],
                 ], 650)
                 reports.append({"agent": worker_name, "report": report})
@@ -186,7 +186,7 @@ def chat():
                 "et le critère qui prouvera que le travail est terminé. "
                 "Structure la réponse : agents mobilisés, audit du Directeur, corrections décidées, plan d'exécution, "
                 "prochaine tâche prioritaire, validations humaines nécessaires. "
-                "N'affirme jamais qu'un agent a exécuté une action externe sans preuve. "
+                "N'affirme jamais qu'un agent a exécuté une action externe sans preuve. N'invente jamais budget, prix, délai, effectif ou fournisseur cloud : marque ces éléments À CONFIRMER s'ils ne sont pas fournis. Une proposition n'est pas une décision validée. "
                 "Toute publication, suppression, dépense ou action irréversible exige l'accord de l'utilisateur.\n\n"
                 "MISSION : " + task[:1200] + "\n\n"
                 + "\n\n".join("RAPPORT DE " + r["agent"] + ":\n" + r["report"] for r in reports)

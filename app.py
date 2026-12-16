@@ -80,8 +80,8 @@ def chat():
             safe_messages.append({"role": role, "content": compact_content})
             total_chars += len(compact_content)
 
-    try:
-        response = requests.post(
+    def groq_call(call_messages, token_limit=520):
+        result = requests.post(
             GROQ_CHAT_URL,
             headers={
                 "Authorization": f"Bearer {api_key}",
@@ -89,29 +89,89 @@ def chat():
             },
             json={
                 "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
-                "messages": safe_messages,
-                "temperature": 0.4,
-                "max_completion_tokens": 1024,
+                "messages": call_messages,
+                "temperature": 0.35,
+                "max_completion_tokens": token_limit,
             },
             timeout=60,
         )
         try:
-            data = response.json()
+            body = result.json()
         except ValueError:
-            data = {}
-
-        if response.status_code >= 400:
-            provider_error = data.get("error", {})
+            body = {}
+        if result.status_code >= 400:
+            provider_error = body.get("error", {})
             message = provider_error.get("message") if isinstance(provider_error, dict) else None
-            app.logger.warning("Groq API returned HTTP %s: %s", response.status_code, message or "provider error")
-            return jsonify({
-                "error": message or "Le fournisseur IA a refusé la demande. Vérifie la clé Groq et les limites du compte."
-            }), 502
-
-        answer = data["choices"][0]["message"]["content"]
+            app.logger.warning("Groq API returned HTTP %s: %s", result.status_code, message or "provider error")
+            raise RuntimeError(message or "Le fournisseur IA a refusé la demande. Vérifie les limites du compte.")
+        answer = body.get("choices", [{}])[0].get("message", {}).get("content", "")
         if not isinstance(answer, str) or not answer.strip():
-            return jsonify({"error": "Le moteur IA a renvoyé une réponse vide. Réessaie."}), 502
-        return jsonify({"reply": answer})
+            raise RuntimeError("Le moteur IA a renvoyé une réponse vide.")
+        return answer.strip()
+
+    try:
+        if agent == "team":
+            # Le coordinateur répartit la mission entre deux agents spécialisés.
+            prompt_text = " ".join(
+                item.get("content", "") for item in messages[-4:]
+                if isinstance(item, dict) and item.get("role") == "user" and isinstance(item.get("content"), str)
+            ).lower()
+            if any(word in prompt_text for word in ("site", "web", "application", "code", "bug", "github", "dévelop")):
+                workers = [
+                    ("Développeur", "Tu es l'agent Développeur. Analyse la demande sous l'angle technique, propose une solution concrète, les fichiers ou étapes nécessaires et les risques. Ne prétends pas avoir modifié ou déployé quoi que ce soit."),
+                    ("Testeur qualité", "Tu es l'agent Testeur qualité. Examine la demande comme un QA : cas de test, compatibilité mobile, erreurs probables, sécurité et critères de validation."),
+                ]
+            elif any(word in prompt_text for word in ("vente", "business", "commerce", "client", "marketing", "publicité", "produit")):
+                workers = [
+                    ("Business", "Tu es l'agent Business. Analyse la valeur, les clients, le modèle économique, les coûts et les priorités commerciales."),
+                    ("Marketing", "Tu es l'agent Marketing. Analyse le positionnement, l'acquisition, le contenu, la conversion et les actions marketing adaptées au budget."),
+                ]
+            elif any(word in prompt_text for word in ("budget", "finance", "prix", "marge", "coût", "rentabilité")):
+                workers = [
+                    ("Finance", "Tu es l'agent Finance. Analyse les coûts, prix, marges et scénarios ; explicite les hypothèses."),
+                    ("Analyste", "Tu es l'agent Analyste. Structure les données, vérifie les calculs et identifie les indicateurs utiles."),
+                ]
+            elif any(word in prompt_text for word in ("texte", "rédige", "rédaction", "référencement", "seo", "page")):
+                workers = [
+                    ("Rédacteur", "Tu es l'agent Rédacteur. Prépare une réponse ou un contenu clair, précis et naturel, sans inventer de faits."),
+                    ("Expert SEO", "Tu es l'agent SEO. Analyse l'intention de recherche, la structure, les titres et les améliorations de visibilité."),
+                ]
+            else:
+                workers = [
+                    ("Chef de projet", "Tu es le Chef de projet. Découpe la demande en étapes, priorités, dépendances et critères de réussite."),
+                    ("Recherche", "Tu es l'agent Recherche. Analyse les informations nécessaires, les incertitudes et les vérifications à effectuer. N'invente aucune source."),
+                ]
+
+            task_context = []
+            for item in messages[-4:]:
+                if isinstance(item, dict) and item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
+                    task_context.append({"role": item["role"], "content": item["content"][:650]})
+            task = task_context[-1]["content"] if task_context else "Mission non précisée."
+            reports = []
+            for worker_name, worker_instruction in workers:
+                report = groq_call([
+                    {"role": "system", "content": "Tu es un agent spécialisé indépendant de NDIAYE AI. Réponds en français, de façon concise et opérationnelle. Tu réalises uniquement ton analyse spécialisée, pas la synthèse finale. " + worker_instruction},
+                    *task_context[-3:],
+                ], 420)
+                reports.append({"agent": worker_name, "report": report})
+
+            synthesis_prompt = (
+                "Tu es le coordinateur principal et contrôleur qualité de NDIAYE AI. "
+                "Deux agents ont réellement été interrogés séparément. Compare leurs résultats, "
+                "résous les contradictions et produis une réponse finale unifiée, pratique et en français. "
+                "Présente brièvement les agents mobilisés, leur contribution, puis le plan d'action, "
+                "les risques et les validations nécessaires. Ne prétends pas qu'une action externe a été exécutée. "
+                "Toute publication, suppression, dépense ou action irréversible exige l'accord de l'utilisateur.\n\n"
+                + "\n\n".join("RAPPORT DE " + r["agent"] + ":\n" + r["report"] for r in reports)
+            )
+            answer = groq_call([
+                {"role": "system", "content": "Tu es le coordinateur final de NDIAYE AI. Intègre et contrôle les travaux des agents."},
+                {"role": "user", "content": synthesis_prompt},
+            ], 700)
+            return jsonify({"reply": answer, "orchestration": {"mode": "multi-agent", "agents": [r["agent"] for r in reports], "stages": 3}})
+        
+        answer = groq_call(safe_messages, 1024)
+        return jsonify({"reply": answer, "orchestration": {"mode": "single-agent", "agents": [agent], "stages": 1}})
     except requests.Timeout:
         return jsonify({"error": "Le moteur IA met trop de temps à répondre. Réessaie."}), 504
     except Exception:

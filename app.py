@@ -390,6 +390,185 @@ def test_agent():
         app.logger.warning("Agent test failed (%s): %s", slug, str(error)[:250])
         return jsonify({"error": "Le test n'a pas pu être terminé : " + (str(error)[:180] or "erreur inconnue")}), 502
 
+
+# Mission orchestration v1: staged role handoffs with an independent QA gate.
+ORCHESTRATION_ROLES = {
+    "frontend": "Développeur frontend senior : HTML, CSS, JavaScript, responsive et accessibilité.",
+    "backend": "Développeur backend/API senior : logique serveur, contrats API, validation et erreurs.",
+    "security": "Auditeur sécurité : authentification, autorisations, secrets, entrées et données.",
+    "ux": "Designer UX/UI : parcours, clarté, états d'erreur, clavier et mobile.",
+    "qa": "Auditeur QA indépendant : recherche les défauts, vérifie les critères et bloque si les preuves manquent.",
+    "integrations": "Spécialiste intégrations : GitHub, Supabase, Groq, quotas, reprises et cohérence des échanges."
+}
+
+def _orchestration_json(text):
+    import re
+    if not isinstance(text, str):
+        return None
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^\`\`\`(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s*\`\`\`$", "", cleaned)
+    try:
+        value = json.loads(cleaned)
+        return value if isinstance(value, dict) else None
+    except (ValueError, TypeError):
+        match = re.search(r"\{[\s\S]*\}", cleaned)
+        if not match:
+            return None
+        try:
+            value = json.loads(match.group(0))
+            return value if isinstance(value, dict) else None
+        except (ValueError, TypeError):
+            return None
+
+def _orchestration_call(api_key, model, system_prompt, user_prompt, token_limit):
+    response = requests.post(
+        GROQ_CHAT_URL,
+        headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+        json={"model": model, "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt}
+        ], "temperature": 0.2, "max_completion_tokens": token_limit},
+        timeout=75
+    )
+    try:
+        body = response.json()
+    except ValueError:
+        body = {}
+    if response.status_code >= 400:
+        error = body.get("error", {}) if isinstance(body, dict) else {}
+        detail = error.get("message", "") if isinstance(error, dict) else ""
+        raise RuntimeError("Moteur IA indisponible (HTTP " + str(response.status_code) + "). " + str(detail)[:140])
+    choices = body.get("choices", []) if isinstance(body, dict) else []
+    content = choices[0].get("message", {}).get("content", "") if choices else ""
+    if not isinstance(content, str) or not content.strip():
+        raise RuntimeError("Le moteur IA a renvoyé une réponse vide.")
+    if choices[0].get("finish_reason") == "length":
+        raise RuntimeError("Une étape a été tronquée par la limite de génération.")
+    return content.strip()
+
+@app.post("/api/agents/orchestrate")
+@limiter.limit("1 per minute")
+def orchestrate_mission():
+    if not admin_user():
+        return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
+    payload = request.get_json(silent=True) or {}
+    mission = payload.get("mission", "")
+    if not isinstance(mission, str) or not mission.strip() or len(mission) > 2500:
+        return jsonify({"error": "Décrivez une mission de 1 à 2 500 caractères."}), 400
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        return jsonify({"error": "GROQ_API_KEY n'est pas configurée sur Render."}), 503
+    model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+    history = []
+    try:
+        # Stage 1 — COO plans the work and selects only supported specialist roles.
+        plan_raw = _orchestration_call(
+            api_key, model,
+            "Tu es le COO de NDIAYE AI. Tu transformes une mission en plan exécutable. Réponds uniquement en JSON valide.",
+            "MISSION : " + mission.strip() +
+            "\nChoisis exactement 2 ou 3 rôles parmi " + ", ".join(ORCHESTRATION_ROLES.keys()) +
+            ". Format : {\\"objective\\":\\"...\\",\\"tasks\\":[{\\"role\\":\\"frontend\\",\\"task\\":\\"...\\"}],\\"acceptance_criteria\\":[\\"...\\"]}. "
+            "Chaque tâche doit être précise, complémentaire et liée à la mission. N'invente aucune exécution ni donnée.",
+            550
+        )
+        plan = _orchestration_json(plan_raw)
+        tasks = plan.get("tasks") if isinstance(plan, dict) else None
+        if not isinstance(tasks, list) or not 2 <= len(tasks) <= 3:
+            raise RuntimeError("Le COO n'a pas produit un plan exploitable avec 2 ou 3 spécialistes.")
+        normalized_tasks = []
+        for task in tasks:
+            if not isinstance(task, dict) or task.get("role") not in ORCHESTRATION_ROLES or not isinstance(task.get("task"), str) or not task["task"].strip():
+                raise RuntimeError("Le plan COO contient une tâche ou un rôle invalide.")
+            normalized_tasks.append({"role": task["role"], "task": task["task"][:1200]})
+        criteria = plan.get("acceptance_criteria", [])
+        if not isinstance(criteria, list) or not criteria or not all(isinstance(x, str) for x in criteria):
+            raise RuntimeError("Les critères d'acceptation du COO sont absents ou invalides.")
+        history.append({"stage": "coo_plan", "status": "completed", "objective": str(plan.get("objective", ""))[:500],
+                        "tasks": normalized_tasks, "criteria": criteria[:8]})
+
+        # Stage 2 — Specialists work in sequence and receive the same mission and criteria.
+        deliverables = []
+        for item in normalized_tasks:
+            role = item["role"]
+            raw = _orchestration_call(
+                api_key, model,
+                "Tu es " + ORCHESTRATION_ROLES[role] +
+                " Tu es un spécialiste de NDIAYE AI. Livre un résultat concret, les hypothèses et les risques. "
+                "Tu ne prétends jamais avoir modifié un dépôt, appelé un service ou exécuté un test. Réponds en français.",
+                "MISSION : " + mission.strip() + "\nTÂCHE : " + item["task"] +
+                "\nCRITÈRES : " + json.dumps(criteria, ensure_ascii=False) +
+                "\nFournis le livrable, les risques et les points à faire vérifier par les autres rôles.",
+                650
+            )
+            deliverables.append({"role": role, "task": item["task"], "deliverable": raw})
+            history.append({"stage": "specialist", "role": role, "status": "completed"})
+
+        # Stage 3 — QA is a separate model call and can block the result.
+        qa_raw = _orchestration_call(
+            api_key, model,
+            "Tu es l'auditeur QA indépendant. Tu n'as participé à aucune production. Sois strict. Réponds uniquement en JSON valide.",
+            "Évalue cette mission, les critères et les livrables. Détecte contradictions, informations inventées, oublis et critères non couverts. "
+            "PASS seulement si tout est couvert sans défaut bloquant ; sinon REWORK. Format : "
+            "{\\"verdict\\":\\"PASS ou REWORK\\",\\"blocking_issues\\":[\\"...\\"],\\"major_issues\\":[\\"...\\"],\\"minor_issues\\":[\\"...\\"]}. "
+            "\nMISSION : " + mission.strip() + "\nCRITÈRES : " + json.dumps(criteria, ensure_ascii=False) +
+            "\nLIVRABLES : " + json.dumps(deliverables, ensure_ascii=False),
+            550
+        )
+        qa = _orchestration_json(qa_raw)
+        if not isinstance(qa, dict) or qa.get("verdict") not in ("PASS", "REWORK"):
+            raise RuntimeError("Le QA n'a pas fourni un verdict structuré fiable ; la livraison est bloquée.")
+        history.append({"stage": "independent_qa", "status": qa["verdict"].lower()})
+        correction = None
+
+        # Stage 4 — One bounded correction cycle, then QA must re-check.
+        if qa["verdict"] != "PASS":
+            correction = _orchestration_call(
+                api_key, model,
+                "Tu es le correcteur principal. Corrige les défauts signalés sans inventer de tests exécutés. Réponds en français.",
+                "MISSION : " + mission.strip() + "\nLIVRABLES : " + json.dumps(deliverables, ensure_ascii=False) +
+                "\nDÉFAUTS QA : " + json.dumps(qa, ensure_ascii=False) +
+                "\nFournis les corrections précises ou indique clairement ce qui ne peut pas être corrigé sans accès supplémentaire.",
+                700
+            )
+            history.append({"stage": "correction", "status": "completed"})
+            recheck_raw = _orchestration_call(
+                api_key, model,
+                "Tu es toujours l'auditeur QA indépendant. Vérifie uniquement les défauts initiaux après correction. Réponds uniquement en JSON valide.",
+                "DÉFAUTS INITIAUX : " + json.dumps(qa, ensure_ascii=False) +
+                "\nCORRECTION PROPOSÉE : " + correction +
+                "\nFormat : {\\"verdict\\":\\"PASS ou REWORK\\",\\"blocking_issues\\":[\\"...\\"],\\"major_issues\\":[\\"...\\"],\\"minor_issues\\":[\\"...\\"]}. PASS seulement si les défauts sont réellement résolus par la correction fournie.",
+                450
+            )
+            recheck = _orchestration_json(recheck_raw)
+            if isinstance(recheck, dict) and recheck.get("verdict") in ("PASS", "REWORK"):
+                qa = recheck
+                history.append({"stage": "qa_recheck", "status": qa["verdict"].lower()})
+            else:
+                qa = {"verdict": "REWORK", "blocking_issues": ["Le contrôle après correction n'a pas fourni de verdict structuré."],
+                      "major_issues": [], "minor_issues": []}
+                history.append({"stage": "qa_recheck", "status": "invalid_report"})
+
+        approved = qa.get("verdict") == "PASS" and not qa.get("blocking_issues") and not qa.get("major_issues")
+        history.append({"stage": "coo_final_gate", "status": "approved_for_human_review" if approved else "blocked"})
+        return jsonify({
+            "status": "ready_for_human_review" if approved else "blocked_by_qa",
+            "approved": approved,
+            "mission": mission.strip(),
+            "plan": plan,
+            "deliverables": deliverables,
+            "qa": qa,
+            "correction": correction,
+            "history": history,
+            "notice": "Les rôles utilisent le même moteur Groq en appels séquentiels. Ce rapport est une production IA, pas une preuve de modification de code ou de test externe. Toute publication reste soumise à validation humaine."
+        })
+    except (requests.RequestException, RuntimeError, ValueError, TypeError, KeyError) as error:
+        app.logger.warning("Mission orchestration failed: %s", str(error)[:240])
+        return jsonify({"error": "La mission n'a pas pu être validée : " + (str(error)[:200] or "erreur inconnue"),
+                        "history": history, "status": "failed"}), 502
+
+
 # GitHub integration: authenticated, read-only foundation. Token stays on Render.
 SUPABASE_URL = "https://rrzqbhmrcbwistqykwyi.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_5z4bXXBvYPKjdairsjNiKQ_M66iJg8T"

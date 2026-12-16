@@ -173,7 +173,7 @@ def chat():
                 report = groq_call([
                     {"role": "system", "content": "Tu es un agent spécialisé indépendant de NDIAYE AI. Réponds en français, de façon concise et opérationnelle. Tu réalises uniquement ton analyse spécialisée, pas la synthèse finale. " + worker_instruction},
                     *task_context[-3:],
-                ], 420)
+                ], 650)
                 reports.append({"agent": worker_name, "report": report})
 
             synthesis_prompt = (
@@ -194,7 +194,7 @@ def chat():
             answer = groq_call([
                 {"role": "system", "content": "Tu es le Directeur IA de NDIAYE AI. Tu contrôles la qualité, corriges les analyses, arbitres et fais avancer le travail. Tu es responsable de la réponse finale."},
                 {"role": "user", "content": synthesis_prompt},
-            ], 900)
+            ], 1300)
             return jsonify({"reply": answer, "orchestration": {"mode": "director-supervised" if agent == "director" else "multi-agent", "agents": [r["agent"] for r in reports], "supervisor": "Directeur IA", "stages": len(reports) + 1}})
         
         answer = groq_call(safe_messages, 1024)

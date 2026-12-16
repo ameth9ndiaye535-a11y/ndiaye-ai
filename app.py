@@ -724,13 +724,29 @@ def github_headers():
 def github_status():
     if not admin_user():
         return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
-    connected = bool(os.getenv("GITHUB_TOKEN"))
-    return jsonify({
-        "connected": connected,
-        "mode": "read-only",
-        "message": "GitHub connecté." if connected else
-                   "Ajoutez GITHUB_TOKEN dans les variables Render pour activer la lecture GitHub."
-    })
+    headers = github_headers()
+    if not headers:
+        return jsonify({
+            "connected": False,
+            "message": "GITHUB_TOKEN manquante dans les variables Render."
+        }), 503
+    try:
+        check = requests.get(GITHUB_API + "/user", headers=headers, timeout=12)
+        if check.status_code == 401:
+            return jsonify({"connected": False, "message": "Le jeton GitHub est invalide ou expiré."}), 502
+        if check.status_code >= 400:
+            return jsonify({"connected": False, "message": "GitHub refuse l'authentification (HTTP " + str(check.status_code) + "). Vérifiez le jeton et ses autorisations."}), 502
+        account = check.json() if check.content else {}
+        scopes = check.headers.get("X-OAuth-Scopes", "")
+        return jsonify({
+            "connected": True,
+            "login": account.get("login", ""),
+            "mode": "authenticated",
+            "scopes": scopes,
+            "message": "Jeton GitHub authentifié. Les droits de lecture et d'écriture sont contrôlés sur chaque opération."
+        })
+    except (requests.RequestException, ValueError):
+        return jsonify({"connected": False, "message": "Impossible de vérifier le jeton auprès de GitHub."}), 502
 
 @app.get("/api/github/repos")
 def github_repositories():
@@ -740,23 +756,39 @@ def github_repositories():
     if not headers:
         return jsonify({"error": "Connexion GitHub non configurée. Ajoutez GITHUB_TOKEN dans Render."}), 503
     try:
-        result = requests.get(
-            GITHUB_API + "/user/repos",
-            headers=headers,
-            params={"sort": "updated", "per_page": 50, "affiliation": "owner,collaborator"},
-            timeout=15,
-        )
-        if result.status_code >= 400:
-            return jsonify({"error": "GitHub a refusé la demande. Vérifiez les autorisations du jeton."}), 502
-        repos = [{
-            "full_name": item.get("full_name"),
-            "private": item.get("private"),
-            "default_branch": item.get("default_branch"),
-            "html_url": item.get("html_url"),
-            "updated_at": item.get("updated_at"),
-        } for item in result.json()]
-        return jsonify({"repositories": repos})
-    except requests.RequestException:
+        repos = []
+        page = 1
+        truncated = False
+        while page <= 5:
+            result = requests.get(
+                GITHUB_API + "/user/repos",
+                headers=headers,
+                params={"sort": "updated", "per_page": 100, "page": page, "affiliation": "owner,collaborator"},
+                timeout=15,
+            )
+            if result.status_code == 401:
+                return jsonify({"error": "Le jeton GitHub est invalide ou expiré."}), 502
+            if result.status_code >= 400:
+                return jsonify({"error": "GitHub refuse la liste des dépôts (HTTP " + str(result.status_code) + "). Vérifiez les autorisations du jeton."}), 502
+            batch = result.json()
+            if not isinstance(batch, list):
+                return jsonify({"error": "GitHub a renvoyé une liste de dépôts invalide."}), 502
+            repos.extend([{
+                "full_name": item.get("full_name"),
+                "private": item.get("private"),
+                "default_branch": item.get("default_branch"),
+                "html_url": item.get("html_url"),
+                "updated_at": item.get("updated_at"),
+                "description": item.get("description"),
+                "language": item.get("language"),
+            } for item in batch])
+            if len(batch) < 100:
+                break
+            page += 1
+        if len(repos) >= 500:
+            truncated = True
+        return jsonify({"repositories": repos, "count": len(repos), "truncated": truncated})
+    except (requests.RequestException, ValueError):
         return jsonify({"error": "Impossible de joindre GitHub pour le moment."}), 502
 
 @app.get("/api/github/file")

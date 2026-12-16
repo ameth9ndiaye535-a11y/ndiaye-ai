@@ -14,6 +14,11 @@ app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
 @app.errorhandler(413)
 def request_too_large(_error):
     return jsonify({"error": "Requête trop volumineuse (limite : 1 Mo)." }), 413
+
+@app.before_request
+def reject_oversized_requests():
+    if request.content_length is not None and request.content_length > app.config["MAX_CONTENT_LENGTH"]:
+        return request_too_large(None)
 allowed_origins = [
     "https://ameth9ndiaye535-a11y.github.io",
     "http://localhost:5500",

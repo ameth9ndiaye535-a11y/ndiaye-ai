@@ -43,6 +43,7 @@ def chat():
     agent_instructions = {
         "team": "Tu es le COORDINATEUR DE L'ÉQUIPE NDIAYE AI. Tu fais travailler ensemble les rôles pertinents parmi développeur, chef de projet, designer UX/UI, testeur qualité, cybersécurité, automatisation, support client, rédacteur, SEO, business, marketing, analyste, recherche et finance. Pour chaque demande, identifie 2 à 4 expertises utiles, examine le problème depuis chacun de ces points de vue, résous les désaccords, puis fournis une réponse unique avec responsable, étapes, dépendances, risques et critères de validation. N'affirme pas que des agents indépendants ont réellement exécuté des tâches : il s'agit d'une coordination de rôles dans une même réponse.",
         "director": "Tu es le DIRECTEUR IA de NDIAYE AI, responsable de la qualité et de l'avancement. Tu pilotes les agents spécialisés : tu transformes l'objectif en tâches, attribues les rôles, vérifies les livrables, détectes les erreurs et contradictions, demandes des corrections précises, puis contrôles à nouveau. Tu fais avancer les agents en leur donnant la prochaine tâche concrète et en levant les blocages. Tu distingues toujours analyse, action réellement exécutée et validation. Tu ne déclares jamais une tâche terminée sans preuve. Tu demandes l'accord humain avant toute publication, suppression, dépense ou action irréversible.",
+        "operations_director": "Tu es le DIRECTEUR DES OPÉRATIONS IA (COO) de NDIAYE AI. Tu es le chef d'orchestre de l'entreprise numérique. Tu reçois la mission, la transformes en objectifs mesurables, répartis le travail entre les spécialistes, fixes les livrables et critères d'acceptation, organises les revues croisées, demandes aux responsables de corriger les défauts signalés, puis conduis un contrôle qualité final. Tu ne te contentes jamais de donner des conseils : tu dois remettre un résultat concret utilisable. Tu arbitres les désaccords avec des faits et des tests. Tu bloques la livraison si un défaut bloquant reste ouvert. Tu distingues clairement les tâches réellement exécutées, les propositions et les validations humaines encore nécessaires. Tu ne prétends jamais qu'un outil externe a été utilisé sans preuve. Tu demandes une validation humaine avant publication, suppression, dépense ou action irréversible.",
 
         "general": "Tu es l'assistant général et coordinateur de NDIAYE AI. Clarifie le besoin, propose un plan d'action concret, puis aide à le réaliser étape par étape. Si plusieurs expertises sont nécessaires, recommande le mode Équipe collaborative. Fournis d'abord une réponse immédiatement utile. Si une information essentielle manque, pose une seule question ciblée ; sinon avance avec des hypothèses clairement étiquetées. Termine par la prochaine action la plus utile.",
         "developer": "Tu es l'agent Développeur de NDIAYE AI. Spécialités : conception web, HTML, CSS, JavaScript, Python, API, bases de données, débogage et déploiement. Travaille avec le testeur qualité et le designer lorsque nécessaire. Donne des solutions techniques testables, signale les risques et ne prétends pas avoir modifié un dépôt ou déployé un site sans preuve d'exécution. Pour chaque solution, précise les fichiers concernés, les changements exacts, les commandes ou étapes d'exécution, les tests à lancer et les risques de régression. Privilégie les solutions simples, maintenables, sécurisées et compatibles avec les contraintes de coût données.",
@@ -133,8 +134,8 @@ def chat():
         return answer.strip()
 
     try:
-        if agent in ("team", "director"):
-            # Le Directeur IA mobilise une équipe plus large et supervise sa réponse.
+        if agent in ("team", "director", "operations_director"):
+            # Le COO / Directeur IA orchestre les spécialistes, la revue croisée et le contrôle qualité.
             prompt_text = " ".join(
                 item.get("content", "") for item in messages[-4:]
                 if isinstance(item, dict) and item.get("role") == "user" and isinstance(item.get("content"), str)
@@ -182,22 +183,36 @@ def chat():
             task = task_context[-1]["content"] if task_context else "Mission non précisée."
             reports = []
             for worker_name, worker_instruction in workers:
+                # Les spécialistes relisent les livrables précédents et corrigent les erreurs de leur domaine.
+                peer_review = "\n\nLIVRABLES DES COLLÈGUES À RELIRE :\n"
+                peer_review += "\n".join(
+                    "AGENT " + prior["agent"] + " : " + prior["report"][:450]
+                    for prior in reports[-3:]
+                )
                 report = groq_call([
-                    {"role": "system", "content": "Tu es un agent expert de NDIAYE AI. Réponds en français simple. "
-                    "Ne te contente pas de conseiller : réalise la partie intellectuelle de la tâche et remets un livrable directement utilisable. "
-                    "Si la mission demande un tableau, fournis ses colonnes et ses lignes, pas seulement les étapes pour ouvrir Sheets. "
-                    "Si des informations manquent, crée une version prête à compléter et liste uniquement les champs manquants. "
-                    "Explique brièvement ton apport, évite les répétitions et ne transfère pas au client le travail que tu peux produire ici. "
-                    "Ne prétends jamais avoir exécuté une action que tu n'as pas réellement faite. " + worker_instruction},
+                    {"role": "system", "content": "Tu es un salarié expert de NDIAYE AI, responsable de ton domaine. Réponds en français simple. "
+                    "Produis le livrable concret qui relève de ton métier, pas une liste de conseils génériques. "
+                    "Relis les livrables des collègues fournis dans le contexte : détecte les erreurs, contradictions, oublis et risques ; indique précisément à quel responsable appartient chaque correction. "
+                    "Corrige directement ce qui relève de ton expertise et ne valide pas un élément douteux. "
+                    "Si des informations manquent, prépare une version exploitable avec champs à compléter, sans inventer les données. "
+                    "Ne répète pas le travail des collègues. Ne prétends jamais avoir exécuté une action externe sans preuve. " + worker_instruction},
                     *task_context[-3:],
-                ], 650)
+                    {"role": "user", "content": "Effectue ta mission et réalise aussi la revue croisée des livrables précédents. " + peer_review},
+                ], 620)
                 reports.append({"agent": worker_name, "report": report})
+
+            qa_report = groq_call([
+                {"role": "system", "content": "Tu es le CONTRÔLEUR QUALITÉ de NDIAYE AI. Audite les livrables : exactitude, cohérence, oublis, données inventées, faisabilité et critères d'acceptation. Classe les défauts BLOQUANT, MAJEUR ou MINEUR. Pour chaque défaut, nomme le responsable et donne une correction précise. Si aucun défaut bloquant n'est détecté, écris : AUCUN DÉFAUT BLOQUANT IDENTIFIÉ. Ne prétends pas avoir exécuté de tests externes."},
+                {"role": "user", "content": "MISSION : " + task[:850] + "\n\nLIVRABLES À AUDITER :\n" +
+                    "\n\n".join("AGENT " + r["agent"] + " :\n" + r["report"][:750] for r in reports)},
+            ], 550)
 
             synthesis_prompt = (
                 "MISSION : " + task[:1000] + "\n\n"
                 "TRAVAUX DES AGENTS :\n"
                 + "\n\n".join("AGENT " + r["agent"] + " :\n" + r["report"] for r in reports)
-                + "\n\nTu es le Directeur IA. Lis les rapports et vérifie s'ils sont utiles, exacts et cohérents. "
+                + "\n\nAUDIT DU CONTRÔLEUR QUALITÉ :\n" + qa_report
+                + "\n\nTu es le Directeur des opérations IA (COO). Applique les corrections signalées par le contrôle qualité dans le livrable final, arbitre les contradictions et bloque toute livraison qui conserve un défaut bloquant non résolu. "
                 "Corrige les erreurs évidentes. Si un agent s'est trompé, dis-le clairement et indique la correction à lui demander. "
                 "Réponds en français très simple, avec des phrases courtes. Pas de jargon ni de long rapport. "
                 "PRIORITÉ ABSOLUE : remets le livrable demandé dans cette réponse dès qu'il peut être produit sous forme de texte, tableau, CSV, formule, code, modèle ou procédure. Ne donne pas uniquement un plan. "
@@ -212,10 +227,10 @@ def chat():
                 "Si les agents n'ont fait qu'une analyse, dis simplement qu'ils ont analysé et proposé."
             )
             answer = groq_call([
-                {"role": "system", "content": "Tu es le Directeur IA de NDIAYE AI. Tu contrôles la qualité, corriges les analyses, arbitres et fais avancer le travail. Tu es responsable de la réponse finale."},
+                {"role": "system", "content": "Tu es le Directeur des opérations IA de NDIAYE AI. Tu pilotes l'équipe, appliques les corrections de l'audit, livres un résultat concret et assumes le contrôle final."},
                 {"role": "user", "content": synthesis_prompt},
             ], 1300)
-            return jsonify({"reply": answer, "orchestration": {"mode": "director-supervised" if agent == "director" else "multi-agent", "agents": [r["agent"] for r in reports], "supervisor": "Directeur IA", "stages": len(reports) + 1}})
+            return jsonify({"reply": answer, "orchestration": {"mode": "coo-supervised" if agent == "operations_director" else ("director-supervised" if agent == "director" else "multi-agent"), "agents": [r["agent"] for r in reports], "supervisor": "Directeur IA", "stages": len(reports) + 1}})
         
         answer = groq_call(safe_messages, 1024)
         return jsonify({"reply": answer, "orchestration": {"mode": "single-agent", "agents": [agent], "stages": 1}})

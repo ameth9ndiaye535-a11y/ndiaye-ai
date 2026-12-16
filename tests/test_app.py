@@ -137,3 +137,47 @@ def test_orchestration_validates_mission_before_calling_groq(monkeypatch):
 def test_orchestration_json_parser_rejects_non_object():
     assert app_module._orchestration_json('["not", "an", "object"]') is None
     assert app_module._orchestration_json("not json") is None
+
+
+def test_orchestration_returns_human_review_only_after_qa_pass(monkeypatch):
+    monkeypatch.setattr(app_module.limiter, "enabled", False)
+    monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    responses = iter([
+        '{"objective":"Créer le site","tasks":[{"role":"frontend","task":"Construire la page"},{"role":"security","task":"Vérifier les accès"}],"acceptance_criteria":["Page complète","Accès protégés"]}',
+        "Livrable frontend prêt pour revue.",
+        "Contrôles de sécurité à appliquer.",
+        '{"verdict":"PASS","blocking_issues":[],"major_issues":[],"minor_issues":[]}',
+    ])
+    monkeypatch.setattr(app_module, "_orchestration_call", lambda *args, **kwargs: next(responses))
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        response = test_client.post("/api/agents/orchestrate", json={"mission": "Créer un site sécurisé"})
+    data = response.get_json()
+    assert response.status_code == 200
+    assert data["approved"] is True
+    assert data["status"] == "ready_for_human_review"
+    assert data["history"][-1]["stage"] == "coo_final_gate"
+
+
+def test_orchestration_blocks_delivery_when_qa_recheck_fails(monkeypatch):
+    monkeypatch.setattr(app_module.limiter, "enabled", False)
+    monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    responses = iter([
+        '{"objective":"Créer le site","tasks":[{"role":"frontend","task":"Construire la page"},{"role":"backend","task":"Créer API"}],"acceptance_criteria":["Fonctionnel"]}',
+        "Page proposée.",
+        "API proposée.",
+        '{"verdict":"REWORK","blocking_issues":["Le formulaire ne fonctionne pas"],"major_issues":[],"minor_issues":[]}',
+        "Correction proposée mais non testée.",
+        '{"verdict":"REWORK","blocking_issues":["Le formulaire reste non vérifié"],"major_issues":[],"minor_issues":[]}',
+    ])
+    monkeypatch.setattr(app_module, "_orchestration_call", lambda *args, **kwargs: next(responses))
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        response = test_client.post("/api/agents/orchestrate", json={"mission": "Créer un site avec formulaire"})
+    data = response.get_json()
+    assert response.status_code == 200
+    assert data["approved"] is False
+    assert data["status"] == "blocked_by_qa"
+    assert data["qa"]["verdict"] == "REWORK"

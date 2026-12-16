@@ -73,4 +73,5 @@ Faire de NDIAYE AI un atelier numérique piloté par un COO : une mission est ca
 
 | Date | Changement | Preuve |
 |---|---|---|
-| 2026-12-16 | Ajout du plan de développement dans le dépôt | Commit GitHub : `b1014b37de161ae5a258f8fd8950dcd42f9299e8` (document créé) |
+| 2026-12-16 | Ajout du plan de développement dans le dépôt | Commit `b1014b37de161ae5a258f8fd8950dcd42f9299e8` |
+| 2026-12-16 | Première orchestration séquentielle COO/spécialistes/QA/correcteur et interface de lancement | Commits `a93d2b550682344d76e728bce5b16287bfcddb2e`, `1476a77d9e8c443aa91dcc0b6df4d000d3fa3f7b`, `6fe860a968abb1e3e6fbca9ddbddddde5528bd6d`, correction `c9b9825b997f9755d15de1cf731d7c1eb18d8302` et tests `ac949cd103deaf498e86b22e37c1e53a559fb07b` ; CI backend et 15 contrôles live verts sur `ac949cd` ; déploiement Render non encore confirmé |

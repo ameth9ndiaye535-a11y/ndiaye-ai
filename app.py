@@ -522,33 +522,66 @@ def orchestrate_mission():
         history.append({"stage": "independent_qa", "status": qa["verdict"].lower()})
         correction = None
 
-        # Stage 4 — One bounded correction cycle, then QA must re-check.
+        # Stage 4 — One bounded correction cycle. The corrector must return complete replacements.
         if qa["verdict"] != "PASS":
-            correction = _orchestration_call(
+            correction_raw = _orchestration_call(
                 api_key, model,
-                "Tu es le correcteur principal. Corrige les défauts signalés sans inventer de tests exécutés. Réponds en français.",
-                "MISSION : " + mission.strip() + "\nLIVRABLES : " + json.dumps(deliverables, ensure_ascii=False) +
+                "Tu es le correcteur principal. Tu dois corriger les livrables, pas seulement conseiller. "
+                "Réponds uniquement en JSON valide avec corrected_deliverables : une liste contenant exactement un objet par rôle, "
+                "chaque objet ayant role et deliverable (contenu intégral corrigé). Si tu ne peux pas corriger, retourne une liste vide "
+                "et explique unresolved_issues.",
+                "MISSION : " + mission.strip() + "\nLIVRABLES INITIAUX : " + json.dumps(deliverables, ensure_ascii=False) +
                 "\nDÉFAUTS QA : " + json.dumps(qa, ensure_ascii=False) +
-                "\nFournis les corrections précises ou indique clairement ce qui ne peut pas être corrigé sans accès supplémentaire.",
-                700
+                "\nFormat : {\\"summary\\":\\"...\\",\\"corrected_deliverables\\":[{\\"role\\":\\"frontend\\",\\"deliverable\\":\\"...\\"}],\\"unresolved_issues\\":[\\"...\\"]}. "
+                "Ne prétends pas avoir exécuté de tests ou modifié des fichiers.",
+                900
             )
-            history.append({"stage": "correction", "status": "completed"})
-            recheck_raw = _orchestration_call(
-                api_key, model,
-                "Tu es toujours l'auditeur QA indépendant. Vérifie uniquement les défauts initiaux après correction. Réponds uniquement en JSON valide.",
-                "DÉFAUTS INITIAUX : " + json.dumps(qa, ensure_ascii=False) +
-                "\nCORRECTION PROPOSÉE : " + correction +
-                "\nFormat : {\"verdict\":\"PASS ou REWORK\",\"blocking_issues\":[\"...\"],\"major_issues\":[\"...\"],\"minor_issues\":[\"...\"]}. PASS seulement si les défauts sont réellement résolus par la correction fournie.",
-                450
-            )
-            recheck = _orchestration_json(recheck_raw)
-            if isinstance(recheck, dict) and recheck.get("verdict") in ("PASS", "REWORK"):
-                qa = recheck
-                history.append({"stage": "qa_recheck", "status": qa["verdict"].lower()})
-            else:
-                qa = {"verdict": "REWORK", "blocking_issues": ["Le contrôle après correction n'a pas fourni de verdict structuré."],
+            correction_data = _orchestration_json(correction_raw)
+            replacements = correction_data.get("corrected_deliverables") if isinstance(correction_data, dict) else None
+            unresolved = correction_data.get("unresolved_issues", []) if isinstance(correction_data, dict) else []
+            replacement_map = {}
+            if isinstance(replacements, list):
+                for item in replacements:
+                    if (isinstance(item, dict) and item.get("role") in ORCHESTRATION_ROLES
+                            and isinstance(item.get("deliverable"), str) and len(item["deliverable"].strip()) >= 40
+                            and item["role"] not in replacement_map):
+                        replacement_map[item["role"]] = item["deliverable"].strip()
+            expected_roles = {item["role"] for item in deliverables}
+            if (set(replacement_map) != expected_roles or not isinstance(unresolved, list)
+                    or any(not isinstance(issue, str) for issue in unresolved) or unresolved):
+                correction = {"status": "not_applied", "raw": correction_raw[:2500],
+                              "unresolved_issues": unresolved if isinstance(unresolved, list) else ["Rapport de correction invalide."]}
+                qa = {"verdict": "REWORK",
+                      "blocking_issues": ["Le correcteur n'a pas fourni un remplacement complet et exploitable de chaque livrable."],
                       "major_issues": [], "minor_issues": []}
-                history.append({"stage": "qa_recheck", "status": "invalid_report"})
+                history.append({"stage": "correction", "status": "incomplete_blocked"})
+            else:
+                deliverables = [
+                    {"role": item["role"], "task": item["task"], "deliverable": replacement_map[item["role"]]}
+                    for item in deliverables
+                ]
+                correction = {"status": "applied", "summary": str(correction_data.get("summary", ""))[:700]}
+                history.append({"stage": "correction", "status": "applied"})
+                recheck_raw = _orchestration_call(
+                    api_key, model,
+                    "Tu es toujours l'auditeur QA indépendant. Vérifie les livrables corrigés, les critères initiaux et les défauts initiaux. "
+                    "Réponds uniquement en JSON valide.",
+                    "MISSION : " + mission.strip() +
+                    "\nCRITÈRES : " + json.dumps(criteria, ensure_ascii=False) +
+                    "\nDÉFAUTS INITIAUX : " + json.dumps(qa, ensure_ascii=False) +
+                    "\nLIVRABLES CORRIGÉS : " + json.dumps(deliverables, ensure_ascii=False) +
+                    "\nFormat : {\\"verdict\\":\\"PASS ou REWORK\\",\\"blocking_issues\\":[\\"...\\"],\\"major_issues\\":[\\"...\\"],\\"minor_issues\\":[\\"...\\"]}. "
+                    "PASS seulement si chaque défaut est réellement résolu dans les livrables corrigés.",
+                    500
+                )
+                recheck = _orchestration_json(recheck_raw)
+                if isinstance(recheck, dict) and recheck.get("verdict") in ("PASS", "REWORK"):
+                    qa = recheck
+                    history.append({"stage": "qa_recheck", "status": qa["verdict"].lower()})
+                else:
+                    qa = {"verdict": "REWORK", "blocking_issues": ["Le contrôle après correction n'a pas fourni de verdict structuré."],
+                          "major_issues": [], "minor_issues": []}
+                    history.append({"stage": "qa_recheck", "status": "invalid_report"})
 
         approved = qa.get("verdict") == "PASS" and not qa.get("blocking_issues") and not qa.get("major_issues")
         history.append({"stage": "coo_final_gate", "status": "approved_for_human_review" if approved else "blocked"})

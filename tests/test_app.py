@@ -181,3 +181,12 @@ def test_orchestration_blocks_delivery_when_qa_recheck_fails(monkeypatch):
     assert data["approved"] is False
     assert data["status"] == "blocked_by_qa"
     assert data["qa"]["verdict"] == "REWORK"
+
+
+def test_execution_first_policy_is_central_and_evidence_based():
+    policy = app_module.EXECUTION_FIRST_POLICY
+    assert "EXÉCUTION AVANT CONSEIL" in policy
+    assert "capacités réellement disponibles" in policy
+    assert "preuve observable" in policy
+    assert "ne simule pas" in policy
+    assert "approbation humaine" in policy

@@ -469,7 +469,7 @@ def orchestrate_mission():
             "Tu es le COO de NDIAYE AI. Tu transformes une mission en plan exécutable. Réponds uniquement en JSON valide.",
             "MISSION : " + mission.strip() +
             "\nChoisis exactement 2 ou 3 rôles parmi " + ", ".join(ORCHESTRATION_ROLES.keys()) +
-            ". Format : {\\"objective\\":\\"...\\",\\"tasks\\":[{\\"role\\":\\"frontend\\",\\"task\\":\\"...\\"}],\\"acceptance_criteria\\":[\\"...\\"]}. "
+            ". Format : {\"objective\":\"...\",\"tasks\":[{\"role\":\"frontend\",\"task\":\"...\"}],\"acceptance_criteria\":[\"...\"]}. "
             "Chaque tâche doit être précise, complémentaire et liée à la mission. N'invente aucune exécution ni donnée.",
             550
         )
@@ -511,7 +511,7 @@ def orchestrate_mission():
             "Tu es l'auditeur QA indépendant. Tu n'as participé à aucune production. Sois strict. Réponds uniquement en JSON valide.",
             "Évalue cette mission, les critères et les livrables. Détecte contradictions, informations inventées, oublis et critères non couverts. "
             "PASS seulement si tout est couvert sans défaut bloquant ; sinon REWORK. Format : "
-            "{\\"verdict\\":\\"PASS ou REWORK\\",\\"blocking_issues\\":[\\"...\\"],\\"major_issues\\":[\\"...\\"],\\"minor_issues\\":[\\"...\\"]}. "
+            "{\"verdict\":\"PASS ou REWORK\",\"blocking_issues\":[\"...\"],\"major_issues\":[\"...\"],\"minor_issues\":[\"...\"]}. "
             "\nMISSION : " + mission.strip() + "\nCRITÈRES : " + json.dumps(criteria, ensure_ascii=False) +
             "\nLIVRABLES : " + json.dumps(deliverables, ensure_ascii=False),
             550
@@ -538,7 +538,7 @@ def orchestrate_mission():
                 "Tu es toujours l'auditeur QA indépendant. Vérifie uniquement les défauts initiaux après correction. Réponds uniquement en JSON valide.",
                 "DÉFAUTS INITIAUX : " + json.dumps(qa, ensure_ascii=False) +
                 "\nCORRECTION PROPOSÉE : " + correction +
-                "\nFormat : {\\"verdict\\":\\"PASS ou REWORK\\",\\"blocking_issues\\":[\\"...\\"],\\"major_issues\\":[\\"...\\"],\\"minor_issues\\":[\\"...\\"]}. PASS seulement si les défauts sont réellement résolus par la correction fournie.",
+                "\nFormat : {\"verdict\":\"PASS ou REWORK\",\"blocking_issues\":[\"...\"],\"major_issues\":[\"...\"],\"minor_issues\":[\"...\"]}. PASS seulement si les défauts sont réellement résolus par la correction fournie.",
                 450
             )
             recheck = _orchestration_json(recheck_raw)

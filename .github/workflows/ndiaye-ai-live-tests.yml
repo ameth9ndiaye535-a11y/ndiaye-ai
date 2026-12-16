@@ -62,5 +62,8 @@ jobs:
               raise SystemExit("Deployment did not become ready: " + last_error)
           PY
 
+      - name: Validate Python syntax
+        run: python -m py_compile app.py tests/test_live_api.py
+
       - name: Run exactly 15 live checks
         run: python -m unittest discover -s tests -p "test_*.py" -v

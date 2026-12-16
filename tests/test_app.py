@@ -1,0 +1,63 @@
+import pytest
+
+import app as app_module
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    monkeypatch.setattr(app_module, "admin_user", lambda: None)
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        yield test_client
+
+
+def test_root_reports_api_identity(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.get_json()["service"] == "NDIAYE AI API"
+
+
+def test_health_endpoint_exposes_limits(client):
+    response = client.get("/healthz")
+    data = response.get_json()
+    assert response.status_code == 200
+    assert data["status"] == "ok"
+    assert data["max_request_bytes"] == 1024 * 1024
+    assert data["rate_limit"] is True
+
+
+def test_chat_rejects_missing_admin_session(client):
+    response = client.post("/api/chat", json={"messages": [{"role": "user", "content": "Bonjour"}]})
+    assert response.status_code == 401
+
+
+def test_agent_lab_rejects_missing_admin_session(client):
+    response = client.post("/api/agents/test", json={"agent": "developer"})
+    assert response.status_code == 401
+
+
+def test_unknown_agent_is_rejected_after_auth(monkeypatch):
+    monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        response = test_client.post("/api/agents/test", json={"agent": "not-a-real-agent"})
+    assert response.status_code == 400
+    assert "Agent inconnu" in response.get_json()["error"]
+
+
+def test_oversized_request_is_rejected_with_json_413(client):
+    response = client.post("/api/chat", data=b"x" * (1024 * 1024 + 1), content_type="application/json")
+    assert response.status_code == 413
+    assert response.is_json
+    assert "trop volumineuse" in response.get_json()["error"]
+
+
+def test_api_cors_allows_the_published_frontend(client):
+    response = client.options("/api/chat", headers={"Origin": "https://ameth9ndiaye535-a11y.github.io", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type"})
+    assert response.status_code in (200, 204)
+    assert response.headers.get("Access-Control-Allow-Origin") == "https://ameth9ndiaye535-a11y.github.io"
+
+
+def test_api_cors_rejects_untrusted_origin(client):
+    response = client.options("/api/chat", headers={"Origin": "https://example.invalid", "Access-Control-Request-Method": "POST"})
+    assert response.headers.get("Access-Control-Allow-Origin") != "https://example.invalid"

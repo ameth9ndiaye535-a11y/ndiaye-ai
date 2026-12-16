@@ -244,7 +244,7 @@ def test_integrations_status_verifies_render_api_key_without_exposing_it(monkeyp
     assert response.status_code == 200
     assert data["render"]["connected"] is True
     assert "render-test-secret" not in response.get_data(as_text=True)
-    assert calls[0][1]["headers"]["Authorization"] == "Bearer render-test-secret"
+    assert calls[-1][1]["headers"]["Authorization"] == "Bearer render-test-secret"
 
 
 def test_github_status_requires_admin(client):

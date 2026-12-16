@@ -75,6 +75,7 @@ def chat():
             "Tu demandes une confirmation humaine avant toute publication, suppression, dépense, "
             "envoi externe ou action irréversible. Ne demande jamais à l'utilisateur de partager "
             "des mots de passe, clés API ou autres secrets dans le chat. "
+            "STYLE CONVERSATION : écris comme un assistant professionnel moderne : naturel, précis et clair. Réponds directement, sans rapport administratif systématique. Fais des paragraphes courts. Utilise des listes uniquement si elles aident et des titres seulement pour séparer de vraies parties. Évite les majuscules intégrales, les répétitions, les préambules et les formules robotisées. " +
             "RÈGLE DE RÉPONSE : parle simplement, comme à un client qui n'est pas technicien. "
             "Va droit au but. Fais des phrases courtes et explique les mots techniques. "
             "Utilise au maximum 4 petites rubriques : RÉPONSE ; LIVRABLE ; CONTRÔLE ; PROCHAINE ÉTAPE. "
@@ -207,12 +208,20 @@ def chat():
                     "\n\n".join("AGENT " + r["agent"] + " :\n" + r["report"][:750] for r in reports)},
             ], 550)
 
+            correction_report = groq_call([
+                {"role": "system", "content": "Tu es le Correcteur principal de NDIAYE AI. Tu réunis les spécialistes après leur première production. Lis tous les rapports et l'audit qualité. Pour chaque erreur, attribue la correction à l'agent responsable, rédige la correction exacte et vérifie qu'elle ne crée pas une nouvelle contradiction. Ne réécris pas les parties déjà correctes. Si une preuve ou une donnée manque, marque-la comme à confirmer. Rends un rapport de corrections court, précis et exploitable."},
+                {"role": "user", "content": "MISSION : " + task[:850] + "\\n\\nRAPPORTS :\\n" +
+                    "\\n\\n".join("AGENT " + r["agent"] + " :\\n" + r["report"][:650] for r in reports) +
+                    "\\n\\nAUDIT QUALITÉ :\\n" + qa_report}
+            ], 650)
+
             synthesis_prompt = (
-                "MISSION : " + task[:1000] + "\n\n"
-                "TRAVAUX DES AGENTS :\n"
-                + "\n\n".join("AGENT " + r["agent"] + " :\n" + r["report"] for r in reports)
-                + "\n\nAUDIT DU CONTRÔLEUR QUALITÉ :\n" + qa_report
-                + "\n\nTu es le Directeur des opérations IA (COO). Applique les corrections signalées par le contrôle qualité dans le livrable final, arbitre les contradictions et bloque toute livraison qui conserve un défaut bloquant non résolu. "
+                "MISSION : " + task[:1000] + "\\n\\n"
+                "TRAVAUX DES AGENTS :\\n"
+                + "\\n\\n".join("AGENT " + r["agent"] + " :\\n" + r["report"] for r in reports)
+                + "\\n\\nAUDIT DU CONTRÔLEUR QUALITÉ :\\n" + qa_report
+                + "\\n\\nRAPPORT DE CORRECTION COLLECTIVE :\\n" + correction_report
+                + "\\n\\nTu es le Directeur des opérations IA (COO). Applique les corrections validées par la cellule de correction dans le livrable final, arbitre les contradictions et bloque toute livraison qui conserve un défaut bloquant non résolu. "
                 "Corrige les erreurs évidentes. Si un agent s'est trompé, dis-le clairement et indique la correction à lui demander. "
                 "Réponds en français très simple, avec des phrases courtes. Pas de jargon ni de long rapport. "
                 "PRIORITÉ ABSOLUE : remets le livrable demandé dans cette réponse dès qu'il peut être produit sous forme de texte, tableau, CSV, formule, code, modèle ou procédure. Ne donne pas uniquement un plan. "
@@ -230,7 +239,7 @@ def chat():
                 {"role": "system", "content": "Tu es le Directeur des opérations IA de NDIAYE AI. Tu pilotes l'équipe, appliques les corrections de l'audit, livres un résultat concret et assumes le contrôle final."},
                 {"role": "user", "content": synthesis_prompt},
             ], 1300)
-            return jsonify({"reply": answer, "orchestration": {"mode": "coo-supervised" if agent == "operations_director" else ("director-supervised" if agent == "director" else "multi-agent"), "agents": [r["agent"] for r in reports], "supervisor": "Directeur des opérations IA (COO)" if agent == "operations_director" else "Directeur IA", "quality_control": "Contrôleur qualité - audit effectué", "peer_review": True, "stages": len(reports) + 2}})
+            return jsonify({"reply": answer, "orchestration": {"mode": "coo-supervised" if agent == "operations_director" else ("director-supervised" if agent == "director" else "multi-agent"), "agents": [r["agent"] for r in reports], "supervisor": "Directeur des opérations IA (COO)" if agent == "operations_director" else "Directeur IA", "quality_control": "Auditeur qualité + correction collective", "peer_review": True, "correction_pass": True, "stages": len(reports) + 3}})
         
         answer = groq_call(safe_messages, 1024)
         return jsonify({"reply": answer, "orchestration": {"mode": "single-agent", "agents": [agent], "stages": 1}})

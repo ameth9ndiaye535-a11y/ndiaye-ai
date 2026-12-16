@@ -532,7 +532,7 @@ def orchestrate_mission():
                 "et explique unresolved_issues.",
                 "MISSION : " + mission.strip() + "\nLIVRABLES INITIAUX : " + json.dumps(deliverables, ensure_ascii=False) +
                 "\nDÉFAUTS QA : " + json.dumps(qa, ensure_ascii=False) +
-                "\nFormat : {\\"summary\\":\\"...\\",\\"corrected_deliverables\\":[{\\"role\\":\\"frontend\\",\\"deliverable\\":\\"...\\"}],\\"unresolved_issues\\":[\\"...\\"]}. "
+                "\nFormat : {\"summary\":\"...\",\"corrected_deliverables\":[{\"role\":\"frontend\",\"deliverable\":\"...\"}],\"unresolved_issues\":[\"...\"]}. "
                 "Ne prétends pas avoir exécuté de tests ou modifié des fichiers.",
                 900
             )
@@ -570,7 +570,7 @@ def orchestrate_mission():
                     "\nCRITÈRES : " + json.dumps(criteria, ensure_ascii=False) +
                     "\nDÉFAUTS INITIAUX : " + json.dumps(qa, ensure_ascii=False) +
                     "\nLIVRABLES CORRIGÉS : " + json.dumps(deliverables, ensure_ascii=False) +
-                    "\nFormat : {\\"verdict\\":\\"PASS ou REWORK\\",\\"blocking_issues\\":[\\"...\\"],\\"major_issues\\":[\\"...\\"],\\"minor_issues\\":[\\"...\\"]}. "
+                    "\nFormat : {\"verdict\":\"PASS ou REWORK\",\"blocking_issues\":[\"...\"],\"major_issues\":[\"...\"],\"minor_issues\":[\"...\"]}. "
                     "PASS seulement si chaque défaut est réellement résolu dans les livrables corrigés.",
                     500
                 )

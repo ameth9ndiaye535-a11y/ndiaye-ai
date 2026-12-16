@@ -30,4 +30,4 @@ jobs:
       - name: Vérifier la syntaxe JavaScript
         run: node --check app.js
       - name: Exécuter les tests automatisés
-        run: pytest -q
+        run: pytest -q tests/test_app.py

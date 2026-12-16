@@ -449,7 +449,7 @@ def _orchestration_call(api_key, model, system_prompt, user_prompt, token_limit)
     return content.strip()
 
 @app.post("/api/agents/orchestrate")
-@limiter.limit("1 per minute")
+@limiter.limit("10 per minute")
 def orchestrate_mission():
     if not admin_user():
         return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401

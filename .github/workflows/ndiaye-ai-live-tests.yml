@@ -1,4 +1,4 @@
-name: NDIAYE AI - 15 live tests
+name: NDIAYE AI - 16 live tests
 
 on:
   push:
@@ -66,5 +66,5 @@ jobs:
       - name: Validate Python syntax
         run: python -m py_compile app.py tests/test_live_api.py
 
-      - name: Run exactly 15 live checks
+      - name: Run exactly 16 live checks
         run: python -m unittest discover -s tests -p "test_live_api.py" -v

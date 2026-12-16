@@ -624,8 +624,8 @@ def orchestrate_mission():
 
 
 # GitHub integration: authenticated, read-only foundation. Token stays on Render.
-SUPABASE_URL = "https://rrzqbhmrcbwistqykwyi.supabase.co"
-SUPABASE_PUBLISHABLE_KEY = "sb_publishable_5z4bXXBvYPKjdairsjNiKQ_M66iJg8T"
+SUPABASE_URL = os.getenv("SUPABASE_URL", "https://rrzqbhmrcbwistqykwyi.supabase.co").rstrip("/")
+SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_5z4bXXBvYPKjdairsjNiKQ_M66iJg8T").strip()
 GITHUB_API = "https://api.github.com"
 
 def admin_user():
@@ -649,6 +649,66 @@ def authenticated_user():
         return check.json() if check.status_code == 200 else None
     except requests.RequestException:
         return None
+
+@app.get("/api/integrations/status")
+def integrations_status():
+    """Verify provider connectivity without returning credentials or secret values."""
+    user = admin_user()
+    if not user:
+        return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
+
+    auth_header = request.headers.get("Authorization", "")
+    supabase_auth_ok = True  # admin_user() already verified the Supabase Auth session.
+    supabase_database_ok = False
+    supabase_detail = "Session Supabase valide."
+    try:
+        db_check = requests.get(
+            SUPABASE_URL + "/rest/v1/agents",
+            headers={
+                "apikey": SUPABASE_PUBLISHABLE_KEY,
+                "Authorization": auth_header,
+                "Accept": "application/json",
+            },
+            params={"select": "slug", "limit": "1"},
+            timeout=10,
+        )
+        supabase_database_ok = db_check.status_code == 200
+        if not supabase_database_ok:
+            supabase_detail = "Authentification valide, mais accès Data API refusé (HTTP " + str(db_check.status_code) + ")."
+        else:
+            supabase_detail = "Authentification et lecture de la base Supabase validées."
+    except requests.RequestException:
+        supabase_detail = "Supabase Auth répond, mais la Data API est inaccessible."
+
+    render_key = os.getenv("RENDER_API_KEY", "").strip()
+    render_ok = False
+    render_detail = "RENDER_API_KEY manquante sur Render."
+    if render_key:
+        try:
+            render_check = requests.get(
+                "https://api.render.com/v1/services/srv-dcgrj6dbedkc73cajpmg",
+                headers={"Authorization": "Bearer " + render_key, "Accept": "application/json"},
+                timeout=10,
+            )
+            render_ok = render_check.status_code == 200
+            render_detail = "API Render authentifiée." if render_ok else "API Render a refusé l'accès (HTTP " + str(render_check.status_code) + ")."
+        except requests.RequestException:
+            render_detail = "API Render configurée, mais impossible à joindre."
+
+    return jsonify({
+        "supabase": {
+            "auth": supabase_auth_ok,
+            "database": supabase_database_ok,
+            "connected": supabase_auth_ok and supabase_database_ok,
+            "detail": supabase_detail,
+        },
+        "render": {
+            "configured": bool(render_key),
+            "connected": render_ok,
+            "detail": render_detail,
+        },
+    })
+
 
 def github_headers():
     token = os.getenv("GITHUB_TOKEN")

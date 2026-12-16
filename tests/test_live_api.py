@@ -66,6 +66,8 @@ class NDIAYEAILiveTests(unittest.TestCase):
     def test_10_health_endpoint_returns_json_ok(self):
         _, _, body = request(API + "/healthz")
         self.assertEqual(json.loads(body).get("status"), "ok")
+        self.assertTrue(json.loads(body).get("rate_limit"))
+        self.assertEqual(json.loads(body).get("max_request_bytes"), 1024 * 1024)
 
     def test_11_cors_allows_the_github_pages_origin(self):
         status, headers, _ = request(

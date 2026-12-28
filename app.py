@@ -412,6 +412,23 @@ def test_agent():
 
 # Mission orchestration v1: staged role handoffs with an independent QA gate.
 ORCHESTRATION_ROLES = {
+    "prince": (
+        "PRINCE — analyste de recherche et de veille. Analyse les sources, liens et extraits fournis, "
+        "compare les options et distingue faits, hypothèses et informations manquantes. "
+        "IMPORTANT : cet appel Groq est en mode texte sans navigateur ni outil de recherche. "
+        "Ne prétends jamais avoir effectué une recherche Internet ; indique clairement RECHERCHE WEB NON EXÉCUTÉE "
+        "si aucune source externe vérifiable n'est fournie."
+    ),
+    "mbaye": (
+        "MBAYE — développeur principal. Conçoit les changements techniques, les interfaces, les API, "
+        "les tests et les étapes d'implémentation. Cet appel ne dispose pas d'un accès direct au système de fichiers "
+        "ni d'un outil d'écriture GitHub : fournis un patch ou des instructions vérifiables, sans prétendre avoir modifié le dépôt."
+    ),
+    "bamba": (
+        "BAMBA — ingénieur QA et correction. Analyse les défauts, propose des corrections complètes et prépare "
+        "les tests de non-régression. Cet appel ne peut pas exécuter les tests : marque-les NON TESTÉS tant qu'une preuve "
+        "d'exécution n'est pas fournie."
+    ),
     "frontend": "Développeur frontend senior : HTML, CSS, JavaScript, responsive et accessibilité.",
     "backend": "Développeur backend/API senior : logique serveur, contrats API, validation et erreurs.",
     "security": "Auditeur sécurité : authentification, autorisations, secrets, entrées et données.",
@@ -575,7 +592,7 @@ def orchestrate_mission():
         if qa["verdict"] != "PASS":
             correction_raw = _orchestration_call(
                 api_key, model,
-                "Tu es le correcteur principal. Tu dois corriger les livrables, pas seulement conseiller. "
+                "Tu es BAMBA, responsable QA et correction de NDIAYE AI. Tu dois corriger les livrables, pas seulement conseiller. "
                 "Réponds uniquement en JSON valide avec corrected_deliverables : une liste contenant exactement un objet par rôle, "
                 "chaque objet ayant role et deliverable (contenu intégral corrigé). Si tu ne peux pas corriger, retourne une liste vide "
                 "et explique unresolved_issues.",
@@ -643,7 +660,7 @@ def orchestrate_mission():
             "qa": qa,
             "correction": correction,
             "history": history,
-            "notice": "Les rôles utilisent le même moteur Groq en appels séquentiels. Ce rapport est une production IA, pas une preuve de modification de code ou de test externe. Toute publication reste soumise à validation humaine."
+            "notice": "Les rôles utilisent le même moteur Groq en appels séquentiels et en mode texte. PRINCE ne peut pas effectuer de recherche Internet dans cette version ; MBAYE ne peut pas écrire directement dans le dépôt depuis cet endpoint ; BAMBA prépare les corrections mais ne peut pas exécuter les tests ici. Ce rapport IA n'est pas une preuve de modification de code ou de test externe. Toute publication reste soumise à validation humaine."
         })
     except (requests.RequestException, RuntimeError, ValueError, TypeError, KeyError) as error:
         app.logger.warning("Mission orchestration failed: %s", str(error)[:240])

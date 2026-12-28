@@ -174,6 +174,16 @@ def test_orchestration_json_parser_rejects_non_object():
     assert app_module._orchestration_json("not json") is None
 
 
+def test_orchestration_defines_named_team_roles_with_honest_capability_limits():
+    roles = app_module.ORCHESTRATION_ROLES
+    assert "prince" in roles and "PRINCE" in roles["prince"]
+    assert "RECHERCHE WEB NON EXÉCUTÉE" in roles["prince"]
+    assert "mbaye" in roles and "MBAYE" in roles["mbaye"]
+    assert "sans prétendre avoir modifié le dépôt" in roles["mbaye"]
+    assert "bamba" in roles and "BAMBA" in roles["bamba"]
+    assert "NON TESTÉS" in roles["bamba"]
+
+
 def test_orchestration_returns_human_review_only_after_qa_pass(monkeypatch):
     monkeypatch.setattr(app_module.limiter, "enabled", False)
     monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})

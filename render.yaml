@@ -8,3 +8,20 @@ services:
     startCommand: gunicorn app:app
     healthCheckPath: /healthz
     autoDeploy: true
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: RENDER_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: NDIAYE_ADMIN_USER_ID
+        sync: false
+      - key: N8N_WEBHOOK_SECRET
+        sync: false

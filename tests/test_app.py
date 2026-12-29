@@ -117,6 +117,28 @@ def test_commit_proposal_rejects_incomplete_file_set_after_auth(monkeypatch):
     assert "exactement trois fichiers" in response.get_json()["error"]
 
 
+def test_website_structural_validator_accepts_coherent_files():
+    report = app_module.validate_website_files({
+        "index.html": '<!DOCTYPE html><html><head><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head><body><main id="main"></main></body></html>',
+        "style.css": "body { margin: 0; }\n@media (max-width: 600px) { body { margin: 8px; } }",
+        "app.js": 'document.querySelector("#main"); window.addEventListener("load", function () {});',
+    })
+    assert report["passed"] is True
+    assert report["blocking"] == []
+
+
+def test_website_structural_validator_rejects_broken_assets_and_ids():
+    report = app_module.validate_website_files({
+        "index.html": '<!DOCTYPE html><html><head></head><body><main id="main"></main><a href="#missing">Lien</a></body></html>',
+        "style.css": "body { color: black; }",
+        "app.js": 'document.querySelector("#absent");',
+    })
+    assert report["passed"] is False
+    assert "index.html ne charge pas style.css." in report["blocking"]
+    assert "Lien interne cassé vers #missing." in report["major"]
+    assert "app.js référence l'identifiant absent #absent." in report["major"]
+
+
 def test_orchestration_rejects_missing_admin_session(client, monkeypatch):
     monkeypatch.setattr(app_module.limiter, "enabled", False)
     response = client.post("/api/agents/orchestrate", json={"mission": "Créer un site"})
@@ -225,6 +247,111 @@ def test_execution_first_policy_is_central_and_evidence_based():
     assert "preuve observable" in policy
     assert "ne simule pas" in policy
     assert "approbation humaine" in policy
+
+
+def test_agent_capabilities_requires_admin(monkeypatch):
+    monkeypatch.setattr(app_module, "admin_user", lambda: None)
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        response = test_client.get("/api/agents/capabilities")
+    assert response.status_code == 401
+
+
+def test_agent_capabilities_lists_real_tool_surfaces(monkeypatch):
+    monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        response = test_client.get("/api/agents/capabilities")
+    data = response.get_json()
+    assert response.status_code == 200
+    assert "coo" in data["capabilities"]
+    assert "github" in data["capabilities"]
+    assert "integrations" in data["capabilities"]
+    assert "persistence" in data
+
+
+def test_sensitive_approval_requires_code_and_is_verified(monkeypatch):
+    monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        requested = test_client.post("/api/agents/request-approval", json={
+            "action": "merge_pr",
+            "repository": "owner/repo",
+            "details": {"pull_number": 42},
+        })
+        data = requested.get_json()
+        wrong = test_client.post("/api/agents/approve-action", json={
+            "approval_id": data["approval_id"],
+            "approval_code": "wrong",
+        })
+        approved = test_client.post("/api/agents/approve-action", json={
+            "approval_id": data["approval_id"],
+            "approval_code": data["approval_code"],
+        })
+    assert requested.status_code == 200
+    assert wrong.status_code == 403
+    assert approved.status_code == 200
+    assert approved.get_json()["status"] == "approved"
+
+
+def test_merge_requires_human_approval(monkeypatch):
+    monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        response = test_client.post("/api/agents/merge-draft-pr", json={
+            "repository": "owner/repo",
+            "pull_number": 42,
+            "approval_id": "missing",
+            "approval_code": "missing",
+        })
+    assert response.status_code == 403
+    assert "approbation humaine" in response.get_json()["error"]
+
+
+def test_merge_executes_only_after_matching_approval(monkeypatch):
+    monkeypatch.setattr(app_module, "admin_user", lambda: {"id": "admin"})
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+
+    approval_id = "test-approval"
+    approval_code = "test-code"
+    app_module.APPROVAL_STORE[approval_id] = {
+        "id": approval_id,
+        "code": approval_code,
+        "action": "merge_pr",
+        "repository": "owner/repo",
+        "details": {"pull_number": 42},
+        "status": "approved",
+        "created_at": "2026-12-28T14:00:00Z",
+        "approved_at": "2026-12-28T14:01:00Z",
+    }
+
+    class FakeResponse:
+        status_code = 200
+        content = b'{"merged":true,"sha":"abc123"}'
+
+        @staticmethod
+        def json():
+            return {"merged": True, "sha": "abc123"}
+
+    captured = {}
+    def fake_put(url, **kwargs):
+        captured["url"] = url
+        captured["json"] = kwargs["json"]
+        return FakeResponse()
+
+    monkeypatch.setattr(app_module.requests, "put", fake_put)
+    app_module.app.config.update(TESTING=True)
+    with app_module.app.test_client() as test_client:
+        response = test_client.post("/api/agents/merge-draft-pr", json={
+            "repository": "owner/repo",
+            "pull_number": 42,
+            "approval_id": approval_id,
+            "approval_code": approval_code,
+        })
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "merged"
+    assert captured["url"].endswith("/pulls/42/merge")
+    assert captured["json"]["merge_method"] == "squash"
 
 
 

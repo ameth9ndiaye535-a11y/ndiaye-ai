@@ -1,6 +1,9 @@
 import os
 import json
 import hmac
+import time
+import uuid
+import threading
 from flask import Flask, jsonify, request
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -33,6 +36,55 @@ limiter = Limiter(get_remote_address, app=app, default_limits=["120 per minute"]
 
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 
+APPROVAL_STORE = {}
+APPROVAL_LOCK = threading.Lock()
+ORCHESTRATION_METRICS = {
+    "runs": 0,
+    "approved": 0,
+    "blocked": 0,
+    "failed": 0,
+    "model_calls": 0,
+    "errors": 0,
+    "last_run": None,
+}
+
+AGENT_CAPABILITIES = {
+    "coo": {"route": "/api/agents/orchestrate", "tools": ["groq", "structured-plan", "qa", "correction"], "execution": "real model calls; no external tool calls"},
+    "developer": {"route": "/api/agents/generate-website", "tools": ["groq", "github-read", "github-branch-write", "structural-qa"], "execution": "real generation and isolated GitHub branch when configured"},
+    "github": {"route": "/api/github/*", "tools": ["github-read", "github-branch-write", "draft-pr", "merge-draft-pr"], "execution": "real API calls only; merge requires explicit approval"},
+    "qa": {"route": "/api/agents/orchestrate", "tools": ["groq", "structural-validation"], "execution": "model review plus real structural checks where applicable"},
+    "integrations": {"route": "/api/integrations/status", "tools": ["supabase-auth", "supabase-data", "render-api", "groq-status"], "execution": "real provider probes"},
+}
+
+def supabase_server_persistence_enabled():
+    return bool(os.getenv("SUPABASE_URL", "").strip() and os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip())
+
+def persist_supabase_record(table, record):
+    """Persist an operational record only when a server-only Supabase service key is configured."""
+    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    base_url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    if not service_key or not base_url:
+        return {"persisted": False, "reason": "SUPABASE_SERVICE_ROLE_KEY non configurée"}
+    try:
+        response = requests.post(
+            base_url + "/rest/v1/" + table,
+            headers={
+                "apikey": service_key,
+                "Authorization": "Bearer " + service_key,
+                "Content-Type": "application/json",
+                "Prefer": "return=minimal",
+            },
+            json=record,
+            timeout=10,
+        )
+        if response.status_code >= 300:
+            app.logger.warning("Supabase persistence failed for %s: HTTP %s", table, response.status_code)
+            return {"persisted": False, "reason": "HTTP " + str(response.status_code)}
+        return {"persisted": True, "reason": "Enregistré dans Supabase"}
+    except requests.RequestException:
+        app.logger.warning("Supabase persistence unavailable for %s", table)
+        return {"persisted": False, "reason": "Supabase inaccessible"}
+
 # Central execution policy shared by every NDIAYE AI role and orchestration stage.
 EXECUTION_FIRST_POLICY = (
     "RÈGLE CENTRALE — EXÉCUTION AVANT CONSEIL. Pour chaque mission, commence par identifier "
@@ -58,6 +110,39 @@ def api_root():
 @app.get("/healthz")
 def healthz():
     return jsonify({"status": "ok", "service": "NDIAYE AI API", "rate_limit": True, "max_request_bytes": app.config["MAX_CONTENT_LENGTH"]})
+
+@app.get("/api/agents/capabilities")
+def agent_capabilities():
+    if not admin_user():
+        return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
+    return jsonify({
+        "capabilities": AGENT_CAPABILITIES,
+        "persistence": {
+            "configured": supabase_server_persistence_enabled(),
+            "detail": "SUPABASE_SERVICE_ROLE_KEY active." if supabase_server_persistence_enabled() else "Persistance serveur indisponible : clé Supabase service-role absente.",
+        },
+        "integrations": {
+            "groq": bool(os.getenv("GROQ_API_KEY", "").strip()),
+            "github": bool(os.getenv("GITHUB_TOKEN", "").strip()),
+            "render": bool(os.getenv("RENDER_API_KEY", "").strip()),
+            "supabase": bool(SUPABASE_PUBLISHABLE_KEY if "SUPABASE_PUBLISHABLE_KEY" in globals() else ""),
+        },
+    })
+
+@app.get("/api/agents/status")
+def agent_status():
+    if not admin_user():
+        return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
+    with APPROVAL_LOCK:
+        approvals = [
+            {"id": item["id"], "action": item["action"], "status": item["status"], "created_at": item["created_at"]}
+            for item in APPROVAL_STORE.values()
+        ]
+    return jsonify({
+        "metrics": dict(ORCHESTRATION_METRICS),
+        "approvals": approvals,
+        "persistence": supabase_server_persistence_enabled(),
+    })
 
 @app.post("/api/chat")
 @limiter.limit("20 per minute")
@@ -490,6 +575,83 @@ def n8n_service_authenticated():
     provided = request.headers.get("X-NDIAYE-N8N-TOKEN", "").strip()
     return bool(expected and provided and hmac.compare_digest(provided, expected))
 
+@app.post("/api/agents/request-approval")
+@limiter.limit("10 per minute")
+def request_sensitive_approval():
+    if not admin_user():
+        return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
+    payload = request.get_json(silent=True) or {}
+    action = payload.get("action", "")
+    repository = payload.get("repository", "")
+    details = payload.get("details", {})
+    allowed = {"merge_pr", "publish", "delete", "spend"}
+    if action not in allowed:
+        return jsonify({"error": "Action sensible inconnue."}), 400
+    if not isinstance(repository, str) or (repository and repository.count("/") != 1):
+        return jsonify({"error": "Dépôt invalide."}), 400
+    if not isinstance(details, dict):
+        return jsonify({"error": "Détails d'approbation invalides."}), 400
+    approval_id = str(uuid.uuid4())
+    approval_code = uuid.uuid4().hex
+    created_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    item = {
+        "id": approval_id,
+        "code": approval_code,
+        "action": action,
+        "repository": repository,
+        "details": details,
+        "status": "pending",
+        "created_at": created_at,
+        "approved_at": None,
+    }
+    with APPROVAL_LOCK:
+        APPROVAL_STORE[approval_id] = item
+    persist = persist_supabase_record("approval_requests", {
+        "title": "Approbation " + action,
+        "action_type": action,
+        "status": "pending",
+        "details": json.dumps(details, ensure_ascii=False),
+    })
+    return jsonify({
+        "approval_id": approval_id,
+        "approval_code": approval_code,
+        "action": action,
+        "status": "pending",
+        "human_confirmation_required": True,
+        "persistence": persist,
+    })
+
+@app.post("/api/agents/approve-action")
+@limiter.limit("10 per minute")
+def approve_sensitive_action():
+    if not admin_user():
+        return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
+    payload = request.get_json(silent=True) or {}
+    approval_id = payload.get("approval_id", "")
+    approval_code = payload.get("approval_code", "")
+    if not isinstance(approval_id, str) or not isinstance(approval_code, str):
+        return jsonify({"error": "Demande d'approbation invalide."}), 400
+    with APPROVAL_LOCK:
+        item = APPROVAL_STORE.get(approval_id)
+        if not item or item["status"] != "pending":
+            return jsonify({"error": "Demande introuvable ou déjà traitée."}), 404
+        if not hmac.compare_digest(item["code"], approval_code):
+            return jsonify({"error": "Code d'approbation invalide."}), 403
+        item["status"] = "approved"
+        item["approved_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    persist_supabase_record("audit_events", {
+        "event_type": "approval.granted",
+        "entity_type": "approval",
+        "entity_id": approval_id,
+        "details": json.dumps({"action": item["action"], "repository": item["repository"]}, ensure_ascii=False),
+    })
+    return jsonify({
+        "approval_id": approval_id,
+        "action": item["action"],
+        "status": "approved",
+        "approved_at": item["approved_at"],
+    })
+
 
 @app.post("/api/agents/orchestrate")
 @limiter.limit("10 per minute")
@@ -507,9 +669,38 @@ def orchestrate_mission():
         return jsonify({"error": "GROQ_API_KEY n'est pas configurée sur Render."}), 503
     model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
     history = []
+    run_id = str(uuid.uuid4())
+    run_started = time.time()
+    stage_metrics = []
+    model_calls = 0
+    ORCHESTRATION_METRICS["runs"] += 1
+
+    def monitored_orchestration_call(*args, **kwargs):
+        nonlocal model_calls
+        stage_started = time.time()
+        model_calls += 1
+        ORCHESTRATION_METRICS["model_calls"] += 1
+        try:
+            result = _orchestration_call(*args, **kwargs)
+            stage_metrics.append({
+                "stage": "model_call",
+                "duration_ms": int((time.time() - stage_started) * 1000),
+                "ok": True,
+            })
+            return result
+        except Exception as error:
+            ORCHESTRATION_METRICS["errors"] += 1
+            stage_metrics.append({
+                "stage": "model_call",
+                "duration_ms": int((time.time() - stage_started) * 1000),
+                "ok": False,
+                "error": str(error)[:180],
+            })
+            raise
+
     try:
         # Stage 1 — COO plans the work and selects only supported specialist roles.
-        plan_raw = _orchestration_call(
+        plan_raw = monitored_orchestration_call(
             api_key, model,
             EXECUTION_FIRST_POLICY + " Tu es le COO de NDIAYE AI. Tu transformes une mission en plan exécutable. "
             "Ordonne d'abord les opérations réalisables avec les capacités connectées, puis les validations humaines indispensables. "
@@ -539,7 +730,7 @@ def orchestrate_mission():
         deliverables = []
         for item in normalized_tasks:
             role = item["role"]
-            raw = _orchestration_call(
+            raw = monitored_orchestration_call(
                 api_key, model,
                 "Tu es " + ORCHESTRATION_ROLES[role] +
                 " Tu es un spécialiste de NDIAYE AI. " + EXECUTION_FIRST_POLICY +
@@ -555,7 +746,7 @@ def orchestrate_mission():
             history.append({"stage": "specialist", "role": role, "status": "completed"})
 
         # Stage 3 — QA is a separate model call and can block the result.
-        qa_raw = _orchestration_call(
+        qa_raw = monitored_orchestration_call(
             api_key, model,
             "Tu es l'auditeur QA indépendant. Tu n'as participé à aucune production. Sois strict. Réponds uniquement en JSON valide.",
             "Évalue cette mission, les critères et les livrables. Détecte contradictions, informations inventées, oublis et critères non couverts. "
@@ -573,7 +764,7 @@ def orchestrate_mission():
 
         # Stage 4 — One bounded correction cycle. The corrector must return complete replacements.
         if qa["verdict"] != "PASS":
-            correction_raw = _orchestration_call(
+            correction_raw = monitored_orchestration_call(
                 api_key, model,
                 "Tu es le correcteur principal. Tu dois corriger les livrables, pas seulement conseiller. "
                 "Réponds uniquement en JSON valide avec corrected_deliverables : une liste contenant exactement un objet par rôle, "
@@ -611,7 +802,7 @@ def orchestrate_mission():
                 ]
                 correction = {"status": "applied", "summary": str(correction_data.get("summary", ""))[:700]}
                 history.append({"stage": "correction", "status": "applied"})
-                recheck_raw = _orchestration_call(
+                recheck_raw = monitored_orchestration_call(
                     api_key, model,
                     "Tu es toujours l'auditeur QA indépendant. Vérifie les livrables corrigés, les critères initiaux et les défauts initiaux. "
                     "Réponds uniquement en JSON valide.",
@@ -634,9 +825,37 @@ def orchestrate_mission():
 
         approved = qa.get("verdict") == "PASS" and not qa.get("blocking_issues") and not qa.get("major_issues")
         history.append({"stage": "coo_final_gate", "status": "approved_for_human_review" if approved else "blocked"})
+        ORCHESTRATION_METRICS["approved" if approved else "blocked"] += 1
+        ORCHESTRATION_METRICS["last_run"] = {
+            "run_id": run_id,
+            "approved": approved,
+            "duration_ms": int((time.time() - run_started) * 1000),
+            "model_calls": model_calls,
+            "completed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }
+        metrics = {
+            "run_id": run_id,
+            "duration_ms": int((time.time() - run_started) * 1000),
+            "model_calls": model_calls,
+            "stage_metrics": stage_metrics,
+            "evidence": "Appels Groq et validations réellement exécutés dans cette instance.",
+        }
+        persist_supabase_record("audit_events", {
+            "event_type": "mission.orchestrated",
+            "entity_type": "mission_run",
+            "entity_id": run_id,
+            "details": json.dumps({
+                "approved": approved,
+                "status": "ready_for_human_review" if approved else "blocked_by_qa",
+                "duration_ms": metrics["duration_ms"],
+                "model_calls": model_calls,
+            }, ensure_ascii=False),
+        })
         return jsonify({
             "status": "ready_for_human_review" if approved else "blocked_by_qa",
             "approved": approved,
+            "run_id": run_id,
+            "metrics": metrics,
             "mission": mission.strip(),
             "plan": plan,
             "deliverables": deliverables,
@@ -647,7 +866,24 @@ def orchestrate_mission():
         })
     except (requests.RequestException, RuntimeError, ValueError, TypeError, KeyError) as error:
         app.logger.warning("Mission orchestration failed: %s", str(error)[:240])
+        ORCHESTRATION_METRICS["failed"] += 1
+        ORCHESTRATION_METRICS["last_run"] = {
+            "run_id": run_id,
+            "approved": False,
+            "failed": True,
+            "duration_ms": int((time.time() - run_started) * 1000),
+            "model_calls": model_calls,
+            "completed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }
+        persist_supabase_record("audit_events", {
+            "event_type": "mission.failed",
+            "entity_type": "mission_run",
+            "entity_id": run_id,
+            "details": json.dumps({"duration_ms": int((time.time() - run_started) * 1000), "model_calls": model_calls, "error": str(error)[:180]}, ensure_ascii=False),
+        })
         return jsonify({"error": "La mission n'a pas pu être validée : " + (str(error)[:200] or "erreur inconnue"),
+                        "run_id": run_id,
+                        "metrics": {"duration_ms": int((time.time() - run_started) * 1000), "model_calls": model_calls, "stage_metrics": stage_metrics},
                         "history": history, "status": "failed"}), 502
 
 
@@ -859,6 +1095,69 @@ def github_repo_accessible(headers, repository):
     except requests.RequestException:
         return None
 
+def validate_website_files(files):
+    """Structural checks that can be proven without a browser or external service."""
+    if not isinstance(files, dict):
+        return {"passed": False, "blocking": ["Le jeu de fichiers est invalide."], "major": [], "minor": []}
+
+    expected = {"index.html", "style.css", "app.js"}
+    missing = sorted(expected - set(files))
+    if missing:
+        return {"passed": False, "blocking": ["Fichiers requis absents : " + ", ".join(missing) + "."], "major": [], "minor": []}
+
+    html = files["index.html"]
+    css = files["style.css"]
+    js = files["app.js"]
+    blocking = []
+    major = []
+    minor = []
+    import re
+
+    lower_html = html.lower()
+    if "<!doctype html>" not in lower_html:
+        major.append("index.html ne déclare pas explicitement <!DOCTYPE html>.")
+    if "<html" not in lower_html or "<head" not in lower_html or "<body" not in lower_html:
+        blocking.append("index.html ne contient pas une structure HTML complète.")
+    if 'href="style.css"' not in lower_html and "href='./style.css'" not in lower_html and "href='style.css'" not in lower_html:
+        blocking.append("index.html ne charge pas style.css.")
+    if 'src="app.js"' not in lower_html and "src='./app.js'" not in lower_html and "src='app.js'" not in lower_html:
+        blocking.append("index.html ne charge pas app.js.")
+    if re.search(r"<script\b(?![^>]*\bsrc\s*=)[^>]*>", lower_html):
+        major.append("index.html contient du JavaScript inline ; il doit rester dans app.js.")
+    if re.search(r"\sstyle\s*=", lower_html):
+        minor.append("index.html contient du style inline ; les styles doivent rester dans style.css.")
+
+    ids = set(re.findall(r'\bid\s*=\s*["\']([^"\']+)["\']', lower_html, flags=re.IGNORECASE))
+    hash_links = set(re.findall(r'href\s*=\s*["\']#([^"\']+)["\']', lower_html, flags=re.IGNORECASE))
+    for anchor in sorted(hash_links - ids):
+        major.append("Lien interne cassé vers #" + anchor + ".")
+
+    js_ids = set(re.findall(r'(?:getElementById\(["\']([^"\']+)["\']|querySelector\(["\']#([^"\']+)["\'])', js))
+    referenced_ids = set()
+    for direct, selector in js_ids:
+        referenced_ids.add(direct or selector)
+    for missing_id in sorted(referenced_ids - ids):
+        major.append("app.js référence l'identifiant absent #" + missing_id + ".")
+
+    if len(css) < 40 or "{" not in css or "}" not in css:
+        blocking.append("style.css est incomplet ou ne contient aucune règle CSS valide.")
+    if "@media" not in css.lower():
+        major.append("style.css ne contient pas de règle responsive @media.")
+    if len(js) < 40 or "document." not in js and "window." not in js:
+        blocking.append("app.js est incomplet ou ne contient pas de logique navigateur.")
+    if re.search(r"\beval\s*\(", js):
+        blocking.append("app.js utilise eval(), API dangereuse et interdite.")
+    if re.search(r"(?:AKIA[0-Z0-9]{16}|(?:api[_-]?key|token|password)\s*[=:]\s*[\"'][^\"']{12,})", js, flags=re.IGNORECASE):
+        blocking.append("app.js semble contenir un secret ou identifiant sensible.")
+
+    return {
+        "passed": not blocking and not major,
+        "blocking": blocking,
+        "major": major,
+        "minor": minor,
+        "checked": ["three_files", "html_structure", "local_assets", "html_ids", "responsive_css", "javascript_safety"],
+    }
+
 @app.post("/api/agents/generate-website")
 @limiter.limit("5 per minute")
 def generate_website_proposal():
@@ -993,6 +1292,10 @@ def generate_website_proposal():
 
         if set(generated_files) != set(file_specs):
             raise ValueError("Les trois spécialistes n'ont pas livré tous les fichiers. Aucun résultat partiel n'a été transmis.")
+
+        structural_qa = validate_website_files(generated_files)
+        if not structural_qa["passed"]:
+            raise ValueError("Validation structurelle bloquante : " + " ".join(structural_qa["blocking"] + structural_qa["major"]))
 
         # Le Directeur IA supervise les agents, corrige les livrables et relance le contrôle.
         qa_verdict = ""
@@ -1139,6 +1442,12 @@ def commit_website_proposal():
         normalized[item["path"]] = item["content"]
     if set(normalized) != allowed:
         return jsonify({"error":"Les trois fichiers attendus sont requis."}), 400
+    structural_qa = validate_website_files(normalized)
+    if not structural_qa["passed"]:
+        return jsonify({
+            "error": "Les fichiers n'ont pas passé les contrôles structurels.",
+            "qa": structural_qa,
+        }), 400
     headers = github_headers()
     if not headers:
         return jsonify({"error":"GITHUB_TOKEN absent sur Render."}), 503
@@ -1203,6 +1512,64 @@ def open_draft_pull_request():
         return jsonify({"status":"draft_pr_created","url":body.get("html_url"),"number":body.get("number")})
     except requests.RequestException:
         return jsonify({"error":"Impossible de contacter GitHub pour ouvrir la demande de revue."}), 502
+
+@app.post("/api/agents/merge-draft-pr")
+@limiter.limit("5 per minute")
+def merge_draft_pull_request():
+    if not admin_user():
+        return jsonify({"error": "Session invalide. Reconnectez-vous."}), 401
+    payload = request.get_json(silent=True) or {}
+    repository = payload.get("repository", "")
+    pull_number = payload.get("pull_number")
+    approval_id = payload.get("approval_id", "")
+    approval_code = payload.get("approval_code", "")
+    if not isinstance(repository, str) or repository.count("/") != 1:
+        return jsonify({"error": "Dépôt invalide."}), 400
+    if not isinstance(pull_number, int) or pull_number < 1:
+        return jsonify({"error": "Numéro de pull request invalide."}), 400
+    with APPROVAL_LOCK:
+        approval = APPROVAL_STORE.get(approval_id) if isinstance(approval_id, str) else None
+        approved = (
+            approval is not None
+            and approval["status"] == "approved"
+            and approval["action"] == "merge_pr"
+            and approval["repository"] == repository
+            and isinstance(approval_code, str)
+            and hmac.compare_digest(approval["code"], approval_code)
+            and approval["details"].get("pull_number") == pull_number
+        )
+    if not approved:
+        return jsonify({"error": "Fusion refusée : approbation humaine valide et correspondante requise."}), 403
+    headers = github_headers()
+    if not headers:
+        return jsonify({"error": "GITHUB_TOKEN absent sur Render."}), 503
+    try:
+        response = requests.put(
+            GITHUB_API + "/repos/" + repository + "/pulls/" + str(pull_number) + "/merge",
+            headers=headers,
+            json={"merge_method": "squash"},
+            timeout=20,
+        )
+        body = response.json() if response.content else {}
+        if response.status_code >= 400:
+            detail = body.get("message", "") if isinstance(body, dict) else ""
+            app.logger.warning("GitHub merge rejected for %s#%s: HTTP %s", repository, pull_number, response.status_code)
+            return jsonify({"error": "GitHub a refusé la fusion (HTTP " + str(response.status_code) + "). " + str(detail)[:180]}), 502
+        persist_supabase_record("audit_events", {
+            "event_type": "github.pr.merged",
+            "entity_type": "pull_request",
+            "entity_id": str(pull_number),
+            "details": json.dumps({"repository": repository, "approval_id": approval_id, "sha": body.get("sha") if isinstance(body, dict) else None}, ensure_ascii=False),
+        })
+        return jsonify({
+            "status": "merged",
+            "repository": repository,
+            "pull_number": pull_number,
+            "sha": body.get("sha") if isinstance(body, dict) else None,
+            "message": "Fusion squash exécutée avec approbation humaine vérifiée.",
+        })
+    except requests.RequestException:
+        return jsonify({"error": "Impossible de joindre GitHub pendant la fusion."}), 502
 
 
 if __name__ == "__main__":

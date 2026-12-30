@@ -1,0 +1,33 @@
+name: NDIAYE AI - deploy Render
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "app.py"
+      - "requirements.txt"
+      - "render.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Trigger Render deploy hook
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify deploy hook is configured
+        if: ${{ secrets.RENDER_DEPLOY_HOOK == '' }}
+        run: |
+          echo "RENDER_DEPLOY_HOOK is not configured. Configure it in GitHub Actions secrets."
+          echo "::notice::Configure RENDER_DEPLOY_HOOK before requesting a Render deployment."
+
+      - name: Trigger controlled Render deployment
+        if: ${{ secrets.RENDER_DEPLOY_HOOK != '' }}
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK"
+          echo "Render deployment request submitted."

@@ -18,16 +18,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify deploy hook is configured
-        if: ${{ secrets.RENDER_DEPLOY_HOOK == '' }}
-        run: |
-          echo "RENDER_DEPLOY_HOOK is not configured. Configure it in GitHub Actions secrets."
-          echo "::notice::Configure RENDER_DEPLOY_HOOK before requesting a Render deployment."
-
       - name: Trigger controlled Render deployment
-        if: ${{ secrets.RENDER_DEPLOY_HOOK != '' }}
         env:
           RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "RENDER_DEPLOY_HOOK is not configured."
+            echo "::notice::Configure RENDER_DEPLOY_HOOK before requesting a Render deployment."
+            exit 0
+          fi
           curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK"
           echo "Render deployment request submitted."

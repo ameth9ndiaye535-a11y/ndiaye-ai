@@ -26,4 +26,22 @@ Les rôles spécialisés sont actuellement orchestrés par le backend avec des a
 - API Render : https://ndiaye-ai-api.onrender.com
 - Dépôt : https://github.com/ameth9ndiaye535-a11y/ndiaye-ai
 
+### Variables Render nécessaires
+Configurez dans le service Render les variables suivantes :
+- `GROQ_API_KEY` : moteur IA.
+- `GITHUB_TOKEN` : accès GitHub en lecture/écriture isolée.
+- `RENDER_API_KEY` : diagnostic et déploiement Render.
+- `SUPABASE_URL` : URL du projet Supabase.
+- `SUPABASE_PUBLISHABLE_KEY` : clé publique pour les sessions utilisateur.
+- `SUPABASE_SERVICE_ROLE_KEY` : persistance serveur des missions et preuves.
+- `NDIAYE_ADMIN_USER_ID` : identifiant UUID du seul administrateur autorisé.
+- `N8N_WEBHOOK_SECRET` : secret du déclencheur n8n.
+
+Les secrets ne doivent jamais être placés dans `app.js`, les fichiers publics, les rapports ou les messages.
+
+Après ajout des variables, déclenchez un redéploiement Render puis vérifiez :
+- `GET /healthz` retourne HTTP 200.
+- `GET /api/agents/capabilities` retourne 401 sans session admin.
+- `POST /api/agents/merge-draft-pr` retourne 401 sans session admin.
+
 Consulter le [plan de développement](DEVELOPMENT_ROADMAP.md) pour les phases, critères d'acceptation et priorités.
